@@ -2,6 +2,7 @@ const FinanzasService = require('../../../../services/Tenant/FinanzasService');
 const TemaRepository = require('../../../../repositories/Shared/TemaRepository');
 const { toFechaISOUtc, hoyColombia } = require('../../../../utils/dateHelpers');
 const ParametroService = require('../../../../services/Shared/ParametroService');
+const { facturasConfigurado } = require('../../../../services/Tenant/Asistente/llm');
 
 class FinanzasController {
     /**
@@ -34,7 +35,9 @@ class FinanzasController {
                 dias,
                 hoy: hoyColombia(),
                 toFechaISOUtc,
-                allowedByPlan: res.locals.allowedByPlan || {}
+                allowedByPlan: res.locals.allowedByPlan || {},
+                // Sin clave de Groq no se ofrece «Escanear factura» (fallaría siempre).
+                facturasScanDisponible: facturasConfigurado()
             });
         } catch (e) {
             console.error('Error finanzas:', e);

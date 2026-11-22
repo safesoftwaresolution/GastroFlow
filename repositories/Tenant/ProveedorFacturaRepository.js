@@ -98,6 +98,32 @@ class ProveedorFacturaRepository {
         return rows.map(r => ({ dia: toFechaDia(r.dia), total: Number.parseFloat(r.total) || 0 }));
     }
 
+    /**
+     * Factura ya registrada que podría ser la misma. Con número: mismo proveedor y mismo número (sin espacios ni
+     * mayúsculas). Sin número: mismo proveedor, fecha de emisión y monto. Devuelve la más antigua o null.
+     */
+    static async buscarDuplicada(tenantId, { proveedorId, numeroNormalizado, fechaEmision, montoTotal }) {
+        let sql;
+        let params;
+        if (numeroNormalizado) {
+            sql = `SELECT id, numero_factura, fecha_emision, monto_total, estado, created_at
+                   FROM proveedor_facturas
+                   WHERE tenant_id = ? AND proveedor_id = ?
+                     AND UPPER(REPLACE(numero_factura, ' ', '')) = ?
+                   ORDER BY id ASC LIMIT 1`;
+            params = [tenantId, proveedorId, numeroNormalizado];
+        } else {
+            sql = `SELECT id, numero_factura, fecha_emision, monto_total, estado, created_at
+                   FROM proveedor_facturas
+                   WHERE tenant_id = ? AND proveedor_id = ? AND fecha_emision = ? AND monto_total = ?
+                   ORDER BY id ASC LIMIT 1`;
+            params = [tenantId, proveedorId, fechaEmision, montoTotal];
+        }
+        const [rows] = await db.query(sql, params);
+        const f = rows[0];
+        return f ? { ...f, fecha_emision: f.fecha_emision ? toFechaDia(f.fecha_emision) : null } : null;
+    }
+
     static async delete(id, tenantId) {
         const sql = `DELETE FROM proveedor_facturas WHERE id = ? AND tenant_id = ?`;
         const [result] = await db.query(sql, [id, tenantId]);

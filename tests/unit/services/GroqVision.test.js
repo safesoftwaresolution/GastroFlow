@@ -1,5 +1,10 @@
 const GroqVision = require('../../../services/Tenant/Asistente/llm/GroqVision');
-const { crearLectorImagenes, MODELO_VISION_DEFECTO } = require('../../../services/Tenant/Asistente/llm');
+const {
+    crearLectorImagenes,
+    crearLectorFacturas,
+    facturasConfigurado,
+    MODELO_VISION_DEFECTO
+} = require('../../../services/Tenant/Asistente/llm');
 
 const IMAGEN = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
 const ENTRADA = { imagen: IMAGEN, mime: 'image/jpeg', sistema: 'SIS', instruccion: 'INS' };
@@ -98,5 +103,29 @@ describe('crearLectorImagenes', () => {
         expect(crearLectorImagenes({ GROQ_API_KEY: ' k ' }).model).toBe(MODELO_VISION_DEFECTO);
         expect(crearLectorImagenes({ GROQ_API_KEY: 'k', GROQ_VISION_MODEL: 'otro/modelo' }).model).toBe('otro/modelo');
         expect(crearLectorImagenes({ GROQ_API_KEY: ' k ' }).apiKey).toBe('k');
+    });
+});
+
+describe('lector de facturas (FACTURAS_GROQ)', () => {
+    it('usa FACTURAS_GROQ y, si no existe, la clave general GROQ_API_KEY', () => {
+        expect(crearLectorFacturas({ FACTURAS_GROQ: ' propia ', GROQ_API_KEY: 'general' }).apiKey).toBe('propia');
+        expect(crearLectorFacturas({ GROQ_API_KEY: 'general' }).apiKey).toBe('general');
+        expect(crearLectorFacturas({}).apiKey).toBe('');
+    });
+
+    it('el modelo sale de GROQ_FACTURAS_MODEL, luego de GROQ_VISION_MODEL y luego del defecto', () => {
+        const base = { FACTURAS_GROQ: 'k' };
+        expect(
+            crearLectorFacturas({ ...base, GROQ_FACTURAS_MODEL: 'a/facturas', GROQ_VISION_MODEL: 'b/vision' }).model
+        ).toBe('a/facturas');
+        expect(crearLectorFacturas({ ...base, GROQ_VISION_MODEL: 'b/vision' }).model).toBe('b/vision');
+        expect(crearLectorFacturas(base).model).toBe(MODELO_VISION_DEFECTO);
+    });
+
+    it('facturasConfigurado es true solo si hay alguna de las dos claves', () => {
+        expect(facturasConfigurado({ FACTURAS_GROQ: 'k' })).toBe(true);
+        expect(facturasConfigurado({ GROQ_API_KEY: 'k' })).toBe(true);
+        expect(facturasConfigurado({ FACTURAS_GROQ: '   ', GROQ_API_KEY: '' })).toBe(false);
+        expect(facturasConfigurado({})).toBe(false);
     });
 });
