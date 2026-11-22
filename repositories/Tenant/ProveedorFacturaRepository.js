@@ -72,6 +72,15 @@ class ProveedorFacturaRepository {
         return rows[0]?.archivo_key || null;
     }
 
+    /** Rutas en R2 de TODAS las facturas de un proveedor (para limpiar los archivos al borrarlo). */
+    static async findArchivoKeysPorProveedor(proveedorId, tenantId) {
+        const [rows] = await db.query(
+            'SELECT archivo_key FROM proveedor_facturas WHERE proveedor_id = ? AND tenant_id = ? AND archivo_key IS NOT NULL',
+            [proveedorId, tenantId]
+        );
+        return rows.map(r => r.archivo_key);
+    }
+
     static async marcarComoPagada(id, tenantId) {
         const sql = `UPDATE proveedor_facturas SET estado = 'pagada', fecha_pago = CURDATE()
                     WHERE id = ? AND tenant_id = ? AND estado = 'pendiente'`;

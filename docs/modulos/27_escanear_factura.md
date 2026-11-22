@@ -51,8 +51,20 @@ La foto reducida se adjunta a la factura (tope 2 MB, tipo verificado por bytes) 
   (`archivo_contenido`) como antes. Las facturas viejas se siguen viendo desde la base hasta que se migren.
 - **Consistencia:** si la base falla después de subir el archivo, se borra el archivo (no queda huérfano). Al eliminar una
   factura se elimina también su archivo de R2 (best-effort: un fallo se registra pero no impide borrar la factura).
-- **Fuera de alcance / limitaciones:** si se borra un restaurante entero, sus archivos en R2 **no** se eliminan solos (quedan
-  huérfanos; limpiar el prefijo `facturas/<id>-…`). Un fallo de R2 al ver una factura responde 502, no 404.
+- **Qué se limpia y cuándo** (la tabla `proveedor_facturas` tiene `ON DELETE CASCADE`, así que sin esto los archivos quedarían
+  sin referencia para siempre):
+  - **Eliminar una factura** → borra su archivo.
+  - **Eliminar un proveedor** → antes de borrarlo se localizan las rutas de todas sus facturas y después se borran sus archivos
+    (`ProveedorService.delete`).
+  - **Eliminar un restaurante** → se borran sus filas de `proveedor_facturas` y, ya confirmado el borrado, **todos** sus archivos
+    en R2 (`borrarTodoDelRestaurante`, solo claves `facturas/<id>-…`: el restaurante 7 nunca toca el 77). Si la base falla, no se
+    borra nada de R2.
+  - Todos son *best-effort*: un fallo de R2 no impide el borrado, y queda registrada **la ruta** en el log del servidor para
+    poder eliminar el archivo a mano.
+- **Tiempos límite:** el cliente de R2 corta la conexión a los 5 s y la petición a los 20 s, para que un R2 colgado no deje
+  abierta la subida o la vista de una factura. Un fallo de R2 al ver una factura responde 502 (no 404).
+- **Limitación conocida (carrera):** si alguien elimina una factura exactamente mientras el script la está migrando, puede
+  quedar un archivo huérfano en R2 (no se pierde ningún dato). Conviene migrar en una hora de poco uso.
 
 ### Migrar las facturas que ya están en la base
 
@@ -110,8 +122,12 @@ la prueba usó `--limite=1` y migró una factura real de la base de desarrollo (
 - Vista y front: `views/finanzas/_modal_escanear_factura.ejs`, `public/js/modulos/escanear_factura.js`,
   `public/css/modulos/escanear_factura.css`.
 - Pruebas: `tests/unit/services/FacturaScanService.test.js`, `tests/unit/services/GroqVision.test.js`,
-  `tests/unit/services/FacturaArchivoStorage.test.js`, `tests/unit/services/ProveedorFacturaService.test.js`,
-  `tests/unit/controllers/ProveedoresFacturaVer.test.js`.
+  `tests/unit/services/FacturaArchivoStorage.test.js`, `FacturaArchivoStorageLimpieza.test.js`, `ProveedorFacturaService.test.js`,
+  `FacturasR2Limpieza.test.js` (borrar proveedor y restaurante), `FacturaScanR2.test.js` (escaneo con R2 de punta a punta),
+  `tests/unit/repositories/ProveedorFacturaRepository.test.js` (SQL), `tests/unit/scripts/migrarFacturasR2.test.js`
+  (script de migración) y `tests/unit/controllers/ProveedoresFacturaVer.test.js`.
+- La migración `139` lleva el `ADD COLUMN` y el `MODIFY … NULL` en sentencias **separadas** a propósito: el runner trata
+  «columna duplicada» como «ya aplicada» y, si fueran una sola sentencia, descartaría también el `MODIFY`.
 
 ## 9. Pendiente
 

@@ -34,7 +34,7 @@ const SOLO_ID = idArg ? Number.parseInt(idArg.split('=')[1], 10) || 0 : null;
 const huella = buffer => crypto.createHash('sha256').update(buffer).digest('hex');
 const mb = bytes => (bytes / 1024 / 1024).toFixed(2);
 
-async function migrarFactura(fila) {
+async function migrarFactura(fila, { conservar = CONSERVAR } = {}) {
     const [[datos]] = await db.query('SELECT archivo_contenido FROM proveedor_facturas WHERE id = ?', [fila.id]);
     const original = Buffer.from(datos.archivo_contenido);
     if (!detectarMimeReal(original)) {
@@ -54,7 +54,7 @@ async function migrarFactura(fila) {
     }
 
     const [r] = await db.query(
-        `UPDATE proveedor_facturas SET archivo_key = ?, archivo_contenido = ${CONSERVAR ? 'archivo_contenido' : 'NULL'}
+        `UPDATE proveedor_facturas SET archivo_key = ?, archivo_contenido = ${conservar ? 'archivo_contenido' : 'NULL'}
          WHERE id = ? AND archivo_key IS NULL`,
         [key, fila.id]
     );
@@ -112,13 +112,18 @@ async function main() {
     return fallidas.length > 0 ? 2 : 0;
 }
 
-main()
-    .then(async codigo => {
-        await Promise.resolve(db.end?.()).catch(() => {});
-        process.exit(codigo);
-    })
-    .catch(async error => {
-        console.error('Error en la migración:', error.message);
-        await Promise.resolve(db.end?.()).catch(() => {});
-        process.exit(1);
-    });
+// Solo se ejecuta al lanzar el script (node scripts/migrar-facturas-a-r2.js), no al importarlo desde las pruebas.
+if (require.main === module) {
+    main()
+        .then(async codigo => {
+            await Promise.resolve(db.end?.()).catch(() => {});
+            process.exit(codigo);
+        })
+        .catch(async error => {
+            console.error('Error en la migración:', error.message);
+            await Promise.resolve(db.end?.()).catch(() => {});
+            process.exit(1);
+        });
+}
+
+module.exports = { migrarFactura, main };

@@ -12,7 +12,13 @@
  * Credenciales propias (acotadas a este bucket): R2_FACTURAS_ACCESS_KEY_ID y R2_FACTURAS_SECRET_ACCESS_KEY, más
  * R2_BUCKET_FACTURAS y la R2_ACCOUNT_ID de siempre. Sin ellas `configurado` es false y las facturas siguen en la base.
  */
-const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const {
+    S3Client,
+    PutObjectCommand,
+    GetObjectCommand,
+    DeleteObjectCommand,
+    ListObjectsV2Command
+} = require('@aws-sdk/client-s3');
 const crypto = require('node:crypto');
 const { exigirMimeReal } = require('../../utils/validadorArchivos');
 const { hoyColombia } = require('../../utils/dateHelpers');
@@ -50,7 +56,9 @@ class FacturaArchivoStorage {
             this.s3 = new S3Client({
                 region: 'auto',
                 endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-                credentials: { accessKeyId, secretAccessKey }
+                credentials: { accessKeyId, secretAccessKey },
+                // Sin límite, un R2 colgado dejaría abierta la petición de subir o ver una factura.
+                requestHandler: { connectionTimeout: 5000, requestTimeout: 20000 }
             });
         }
     }
@@ -137,9 +145,45 @@ class FacturaArchivoStorage {
             await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
             return true;
         } catch (error) {
-            console.error('No se pudo borrar una factura de R2:', error.name || error.message);
+            // La ruta no es secreta: se registra para poder borrar el archivo a mano si quedó huérfano.
+            console.error('No se pudo borrar una factura de R2:', error.name || error.message, 'ruta:', key);
             return false;
         }
+    }
+
+    /**
+     * Borra TODOS los archivos de un restaurante (cuando se elimina el restaurante). Nunca lanza.
+     * Solo toca claves con la forma exacta facturas/<id>-…, así que no alcanza a otro restaurante (el 1 no toca el 11).
+     * @returns {Promise<number>} cuántos archivos se borraron
+     */
+    async borrarTodoDelRestaurante(tenantId) {
+        let borrados = 0;
+        try {
+            if (!this.configurado) {
+                return 0;
+            }
+            const prefijo = `${RAIZ}/${Number(tenantId)}-`;
+            let token;
+            do {
+                const lista = await this.s3.send(
+                    new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefijo, ContinuationToken: token })
+                );
+                for (const objeto of lista.Contents || []) {
+                    if (await this.borrar(objeto.Key, tenantId)) {
+                        borrados++;
+                    }
+                }
+                token = lista.IsTruncated ? lista.NextContinuationToken : undefined;
+            } while (token);
+        } catch (error) {
+            console.error(
+                'No se pudieron borrar los archivos de facturas del restaurante',
+                tenantId,
+                ':',
+                error.name || error.message
+            );
+        }
+        return borrados;
     }
 }
 

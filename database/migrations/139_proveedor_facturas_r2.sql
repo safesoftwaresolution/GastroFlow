@@ -6,5 +6,7 @@
 -- No se borra ni se cambia ningún dato existente.
 
 ALTER TABLE proveedor_facturas
-    ADD COLUMN archivo_key VARCHAR(400) NULL AFTER archivo_contenido,
+    ADD COLUMN archivo_key VARCHAR(400) NULL AFTER archivo_contenido;
+
+ALTER TABLE proveedor_facturas
     MODIFY COLUMN archivo_contenido LONGBLOB NULL;
