@@ -33,15 +33,17 @@ class ProveedorFacturaRepository {
             monto_total,
             archivo_nombre,
             archivo_contenido,
+            archivo_key,
             archivo_tipo,
             archivo_size,
             notas
         } = data;
 
+        // El archivo vive en R2 (archivo_key) o, si R2 no está configurado, dentro de la base (archivo_contenido).
         const sql = `INSERT INTO proveedor_facturas
                     (tenant_id, proveedor_id, numero_factura, fecha_emision, fecha_vencimiento, monto_total,
-                     archivo_nombre, archivo_contenido, archivo_tipo, archivo_size, notas)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+                     archivo_nombre, archivo_contenido, archivo_key, archivo_tipo, archivo_size, notas)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
         const [result] = await db.query(sql, [
             tenantId,
@@ -51,13 +53,23 @@ class ProveedorFacturaRepository {
             fecha_vencimiento || null,
             Number.parseFloat(monto_total) || 0,
             archivo_nombre,
-            archivo_contenido,
+            archivo_contenido || null,
+            archivo_key || null,
             archivo_tipo,
             archivo_size,
             notas || null
         ]);
 
         return result.insertId;
+    }
+
+    /** Solo la ruta del archivo en R2 (sin cargar la copia de la base, que puede pesar hasta 2 MB). */
+    static async findArchivoKey(id, tenantId) {
+        const [rows] = await db.query('SELECT archivo_key FROM proveedor_facturas WHERE id = ? AND tenant_id = ?', [
+            id,
+            tenantId
+        ]);
+        return rows[0]?.archivo_key || null;
     }
 
     static async marcarComoPagada(id, tenantId) {

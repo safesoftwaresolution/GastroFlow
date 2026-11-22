@@ -31,10 +31,43 @@ mayúsculas: `fe 1234` = `FE1234`); sin número, mismo proveedor, fecha de emisi
 (`forzar_duplicado`). Solo avisa: el dueño decide. No hay índice único en la base de datos, así que dos confirmaciones
 simultáneas exactas podrían colarse (poco probable; documentado, no resuelto).
 
-## 4. Foto de respaldo
+## 4. Foto de respaldo: dónde se guarda (bucket privado de R2)
 
-La foto reducida se guarda como archivo adjunto de la factura (`archivo_contenido`, tope 2 MB, tipo verificado por bytes).
-Se sirve con el visor ya existente de facturas de proveedor. Solo se guarda al confirmar.
+La foto reducida se adjunta a la factura (tope 2 MB, tipo verificado por bytes) y **solo se guarda al confirmar**. Va a un
+**bucket privado de Cloudflare R2**, no a la base de datos (`services/Tenant/FacturaArchivoStorage.js`):
+
+- **Ruta:** `facturas/<id>-<slug>/<año>/<mes>/<uuid>.<ext>`, por ejemplo `facturas/1-principal/2026/11/…jpg`. El id del
+  restaurante no cambia nunca aunque lo renombren; el slug solo ayuda a reconocer la carpeta en Cloudflare. Año y mes salen de
+  la fecha de emisión. Cada sucursal es un restaurante más, así que tiene su propia carpeta. Las «carpetas» de R2 son prefijos.
+- **Privado de verdad:** el bucket no tiene `r2.dev` ni dominio público, y la base guarda solo la **ruta** (`archivo_key`),
+  nunca un enlace. Para verla, `GET /proveedores/facturas/:id/ver` pide el archivo a R2 con la clave del servidor, tras
+  comprobar permisos y restaurante. Sin credenciales, R2 niega el acceso (comprobado: HTTP 400).
+- **Defensa extra:** la ruta se valida con un patrón exacto y debe pertenecer al restaurante de la sesión antes de hablar con
+  R2; una fila alterada que apunte a otro restaurante responde 404 sin consultar R2. La ruta la arma siempre el servidor.
+- **Credenciales propias:** `R2_BUCKET_FACTURAS`, `R2_FACTURAS_ACCESS_KEY_ID` y `R2_FACTURAS_SECRET_ACCESS_KEY` (clave acotada a
+  ese bucket, permiso Object Read & Write) más la `R2_ACCOUNT_ID` de siempre. Separadas de la clave de los logos y fotos de
+  productos: si esa se filtrara, las facturas no quedan expuestas.
+- **Sin R2 configurado** (p. ej. la versión de escritorio sin internet) la factura se guarda dentro de la base
+  (`archivo_contenido`) como antes. Las facturas viejas se siguen viendo desde la base hasta que se migren.
+- **Consistencia:** si la base falla después de subir el archivo, se borra el archivo (no queda huérfano). Al eliminar una
+  factura se elimina también su archivo de R2 (best-effort: un fallo se registra pero no impide borrar la factura).
+- **Fuera de alcance / limitaciones:** si se borra un restaurante entero, sus archivos en R2 **no** se eliminan solos (quedan
+  huérfanos; limpiar el prefijo `facturas/<id>-…`). Un fallo de R2 al ver una factura responde 502, no 404.
+
+### Migrar las facturas que ya están en la base
+
+`node scripts/migrar-facturas-a-r2.js` (migración `139` aplicada antes). **Haz un respaldo de la base antes.**
+
+| Comando | Qué hace |
+| --- | --- |
+| *(sin opciones)* | Simulación: cuenta cuántas hay y cuánto pesan. No cambia nada. |
+| `--ejecutar` | Sube a R2, **verifica byte a byte (SHA-256)** y libera la copia de la base. |
+| `--ejecutar --conservar` | Igual, pero deja la copia en la base hasta que compruebes las facturas en pantalla. |
+| `--id=12` | Solo esa factura. |
+| `--limite=50` | Las 50 **más antiguas** pendientes (no las que tú elijas: para una concreta usa `--id`). |
+
+Es seguro de repetir (solo toca filas con foto en la base y sin ruta). Si la verificación no coincide, no toca la fila y borra el
+archivo subido. Para recuperar el espacio en disco después: `OPTIMIZE TABLE proveedor_facturas;`.
 
 ## 5. Doble conteo (importante)
 
@@ -60,14 +93,25 @@ nombre del proveedor solapado con el título): proveedor, NIT, número, fechas, 
 1,5 a 3 s. **No se ha probado con fotos reales** (arrugadas, térmicas, con sombras, manuscritas): hacerlo antes de ofrecerlo.
 Contra la base local se probó crear proveedor nuevo + factura con foto, duplicado, forzado y pagada.
 
+**Almacenamiento en R2 (prueba real con el bucket privado `gastroflow-facturas`):** subir una factura nueva (ruta
+`facturas/1-principal/2026/11/…`, base sin copia), leerla idéntica, comprobar que sin credenciales R2 la niega y que no aparece
+en el bucket público, que otro restaurante recibe 404 con la misma ruta, migrar una factura vieja (simulación y real, ruta por
+mes de emisión, lectura idéntica) y que eliminar la factura borra su archivo. Todo con limpieza completa. Un primer intento de
+la prueba usó `--limite=1` y migró una factura real de la base de desarrollo (verificada íntegra en R2): por eso existe `--id=`.
+
 ## 8. Archivos
 
 - Servicio: `services/Tenant/FacturaScanService.js`; ayudantes comunes: `utils/lecturaImagen.js` (compartidos con la carta).
 - Controlador: `app/Http/Controllers/Tenant/FacturaScanController.js`; rutas en `routes/tenant/proveedores.js`.
+- Almacenamiento privado: `services/Tenant/FacturaArchivoStorage.js` (lo usa `ProveedorFacturaService`, así que también
+  las facturas subidas a mano desde Proveedores), migración `database/migrations/139_proveedor_facturas_r2.sql` y
+  `scripts/migrar-facturas-a-r2.js`.
 - Duplicados: `ProveedorFacturaRepository.buscarDuplicada`.
 - Vista y front: `views/finanzas/_modal_escanear_factura.ejs`, `public/js/modulos/escanear_factura.js`,
   `public/css/modulos/escanear_factura.css`.
-- Pruebas: `tests/unit/services/FacturaScanService.test.js`, `tests/unit/services/GroqVision.test.js`.
+- Pruebas: `tests/unit/services/FacturaScanService.test.js`, `tests/unit/services/GroqVision.test.js`,
+  `tests/unit/services/FacturaArchivoStorage.test.js`, `tests/unit/services/ProveedorFacturaService.test.js`,
+  `tests/unit/controllers/ProveedoresFacturaVer.test.js`.
 
 ## 9. Pendiente
 
