@@ -33,15 +33,17 @@ class ProveedorFacturaRepository {
             monto_total,
             archivo_nombre,
             archivo_contenido,
+            archivo_key,
             archivo_tipo,
             archivo_size,
             notas
         } = data;
 
+        // El archivo vive en R2 (archivo_key) o, si R2 no está configurado, dentro de la base (archivo_contenido).
         const sql = `INSERT INTO proveedor_facturas
                     (tenant_id, proveedor_id, numero_factura, fecha_emision, fecha_vencimiento, monto_total,
-                     archivo_nombre, archivo_contenido, archivo_tipo, archivo_size, notas)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+                     archivo_nombre, archivo_contenido, archivo_key, archivo_tipo, archivo_size, notas)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
         const [result] = await db.query(sql, [
             tenantId,
@@ -51,13 +53,32 @@ class ProveedorFacturaRepository {
             fecha_vencimiento || null,
             Number.parseFloat(monto_total) || 0,
             archivo_nombre,
-            archivo_contenido,
+            archivo_contenido || null,
+            archivo_key || null,
             archivo_tipo,
             archivo_size,
             notas || null
         ]);
 
         return result.insertId;
+    }
+
+    /** Solo la ruta del archivo en R2 (sin cargar la copia de la base, que puede pesar hasta 2 MB). */
+    static async findArchivoKey(id, tenantId) {
+        const [rows] = await db.query('SELECT archivo_key FROM proveedor_facturas WHERE id = ? AND tenant_id = ?', [
+            id,
+            tenantId
+        ]);
+        return rows[0]?.archivo_key || null;
+    }
+
+    /** Rutas en R2 de TODAS las facturas de un proveedor (para limpiar los archivos al borrarlo). */
+    static async findArchivoKeysPorProveedor(proveedorId, tenantId) {
+        const [rows] = await db.query(
+            'SELECT archivo_key FROM proveedor_facturas WHERE proveedor_id = ? AND tenant_id = ? AND archivo_key IS NOT NULL',
+            [proveedorId, tenantId]
+        );
+        return rows.map(r => r.archivo_key);
     }
 
     static async marcarComoPagada(id, tenantId) {
@@ -96,6 +117,32 @@ class ProveedorFacturaRepository {
                     GROUP BY fecha_emision`;
         const [rows] = await db.query(sql, [tenantId, desdeDia, hastaDia]);
         return rows.map(r => ({ dia: toFechaDia(r.dia), total: Number.parseFloat(r.total) || 0 }));
+    }
+
+    /**
+     * Factura ya registrada que podría ser la misma. Con número: mismo proveedor y mismo número (sin espacios ni
+     * mayúsculas). Sin número: mismo proveedor, fecha de emisión y monto. Devuelve la más antigua o null.
+     */
+    static async buscarDuplicada(tenantId, { proveedorId, numeroNormalizado, fechaEmision, montoTotal }) {
+        let sql;
+        let params;
+        if (numeroNormalizado) {
+            sql = `SELECT id, numero_factura, fecha_emision, monto_total, estado, created_at
+                   FROM proveedor_facturas
+                   WHERE tenant_id = ? AND proveedor_id = ?
+                     AND UPPER(REPLACE(numero_factura, ' ', '')) = ?
+                   ORDER BY id ASC LIMIT 1`;
+            params = [tenantId, proveedorId, numeroNormalizado];
+        } else {
+            sql = `SELECT id, numero_factura, fecha_emision, monto_total, estado, created_at
+                   FROM proveedor_facturas
+                   WHERE tenant_id = ? AND proveedor_id = ? AND fecha_emision = ? AND monto_total = ?
+                   ORDER BY id ASC LIMIT 1`;
+            params = [tenantId, proveedorId, fechaEmision, montoTotal];
+        }
+        const [rows] = await db.query(sql, params);
+        const f = rows[0];
+        return f ? { ...f, fecha_emision: f.fecha_emision ? toFechaDia(f.fecha_emision) : null } : null;
     }
 
     static async delete(id, tenantId) {

@@ -1,4 +1,6 @@
 const ProveedorRepository = require('../../repositories/Tenant/ProveedorRepository');
+const ProveedorFacturaRepository = require('../../repositories/Tenant/ProveedorFacturaRepository');
+const FacturaArchivoStorage = require('./FacturaArchivoStorage');
 
 class ProveedorService {
     static async getAll(tenantId) {
@@ -40,9 +42,16 @@ class ProveedorService {
             throw new Error('No se puede eliminar el proveedor porque tiene movimientos de inventario asociados');
         }
 
+        // Sus facturas se borran en cascada (ON DELETE CASCADE): sus archivos de R2 hay que localizarlos ANTES,
+        // porque después no quedaría ninguna referencia y se perderían para siempre en el bucket.
+        const archivos = await ProveedorFacturaRepository.findArchivoKeysPorProveedor(id, tenantId);
+
         const affectedRows = await ProveedorRepository.delete(id, tenantId);
         if (affectedRows === 0) {
             throw new Error('Proveedor no encontrado');
+        }
+        for (const key of archivos) {
+            await FacturaArchivoStorage.borrar(key, tenantId); // best-effort: nunca lanza
         }
         return { message: 'Proveedor eliminado correctamente' };
     }

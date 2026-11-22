@@ -1,5 +1,6 @@
 const ProveedorFacturaRepository = require('../../repositories/Tenant/ProveedorFacturaRepository');
 const ProveedorRepository = require('../../repositories/Tenant/ProveedorRepository');
+const FacturaArchivoStorage = require('./FacturaArchivoStorage');
 
 class ProveedorFacturaService {
     static async listByProveedor(tenantId, proveedorId) {
@@ -28,6 +29,25 @@ class ProveedorFacturaService {
             throw new Error('El archivo supera los 2MB permitidos.');
         }
 
+        // Con R2 configurado el archivo va al bucket privado y la base guarda solo su ruta. Sin R2 (por ejemplo la
+        // versión de escritorio sin internet) se guarda dentro de la base, como antes.
+        if (FacturaArchivoStorage.configurado && Buffer.isBuffer(data.archivo_contenido)) {
+            const archivoKey = await FacturaArchivoStorage.subir(data.archivo_contenido, {
+                tenantId,
+                fecha: data.fecha_emision
+            });
+            try {
+                return await ProveedorFacturaRepository.create(tenantId, {
+                    ...data,
+                    archivo_contenido: null,
+                    archivo_key: archivoKey
+                });
+            } catch (error) {
+                // Si la base falla, el archivo recién subido quedaría huérfano: se limpia.
+                await FacturaArchivoStorage.borrar(archivoKey, tenantId);
+                throw error;
+            }
+        }
         return ProveedorFacturaRepository.create(tenantId, data);
     }
 
@@ -40,7 +60,13 @@ class ProveedorFacturaService {
     }
 
     static async delete(id, tenantId) {
-        return ProveedorFacturaRepository.delete(id, tenantId);
+        const archivoKey = await ProveedorFacturaRepository.findArchivoKey(id, tenantId);
+        const result = await ProveedorFacturaRepository.delete(id, tenantId);
+        // Solo si la factura de este restaurante sí se borró: después se elimina su archivo de R2 (best-effort).
+        if (archivoKey && result?.affectedRows > 0) {
+            await FacturaArchivoStorage.borrar(archivoKey, tenantId);
+        }
+        return result;
     }
 }
 
