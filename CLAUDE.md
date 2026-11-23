@@ -22,6 +22,8 @@ npm run seed-tenants           # seed test tenants (database/seeds/)
 
 npm test                    # jest (unit + integration, no watch)
 npm run test:watch           # jest --watch
+npm run test:cambios          # solo las pruebas relacionadas con lo que cambiaste respecto a origin/develop
+npm run test:related -- app/Http/Controllers/Tenant/CosteoController.js   # solo las de esos archivos
 npm run test:coverage         # jest with coverage report (coverage/lcov-report/index.html)
 npx jest tests/unit/services/FacturaService.test.js   # single file
 npx jest -t "nombre del test"                          # single test by name
@@ -36,6 +38,15 @@ npm run format               # prettier --write "**/*.js"
 npm run package              # pkg . -> dist/ (Windows exe, node18-win-x64)
 npm run electron:dev          # Electron desktop prototype (see electron/README.md)
 ```
+
+**Qué pruebas correr (regla del proyecto).** Mientras desarrollas, corre solo las pruebas del módulo que tocas
+(`npm run test:cambios` o `npm run test:related -- <archivos>`; Jest sigue los `require` y ejecuta solo las pruebas que
+dependen de esos archivos), más el lint de esos archivos (`npx eslint <archivos>`). No corras la suite completa
+(`npm test`) en cada cambio. La suite completa se corre solo: (a) antes de integrar en `develop`/`main`, (b) si el cambio
+toca algo transversal (`utils/`, `middleware/`, `config/`, `repositories/Shared`, `services/Shared`, migraciones,
+`package.json`/lockfile, `jest.config.js`) o (c) si `test:cambios` no encontró ninguna prueba para un cambio de lógica.
+El CI siempre corre todo. Cambios solo de vistas EJS, CSS o `public/js` no tienen pruebas Jest relacionadas: verifícalos
+en el navegador.
 
 Jest mocks repositories with `jest.mock()` — unit tests never touch a real DB. Integration tests
 (`tests/integration/`) exercise the Express `app` export via `supertest` and can hit routes backed by DB;
