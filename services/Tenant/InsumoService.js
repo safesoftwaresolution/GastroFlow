@@ -5,6 +5,7 @@
 
 const InsumoRepository = require('../../repositories/Tenant/InsumoRepository');
 const { derivarTipoBase } = require('../../utils/unidadesCosteo');
+const { ConflictError, NotFoundError, ValidationError } = require('../../utils/errors');
 
 /**
  * Normaliza rendimiento_pct a un rango válido (1-100). 100 = sin merma (default).
@@ -31,7 +32,7 @@ async function validarCodigoActualizacion(nuevoCodigo, codigoActual, tenantId, i
 
     const exists = await InsumoRepository.findByCodigo(codigoTrimmed, tenantId, id);
     if (exists) {
-        throw new Error('Ya existe un insumo con ese código');
+        throw new ConflictError('Ya existe un insumo con ese código', 'INSUMO_DUPLICADO');
     }
 }
 
@@ -140,11 +141,11 @@ class InsumoService {
 
     static async create(tenantId, data) {
         if (!data.codigo || !data.nombre) {
-            throw new Error('Código y nombre son requeridos');
+            throw new ValidationError('Código y nombre son requeridos', 'INSUMO_DATOS_INVALIDOS');
         }
         const exists = await InsumoRepository.findByCodigo(data.codigo.trim(), tenantId);
         if (exists) {
-            throw new Error('Ya existe un insumo con ese código');
+            throw new ConflictError('Ya existe un insumo con ese código', 'INSUMO_DUPLICADO');
         }
         const unidadCompra = data.unidad_compra || 'UND';
         return InsumoRepository.create(tenantId, {
@@ -167,7 +168,7 @@ class InsumoService {
     static async update(id, tenantId, data) {
         const insumo = await InsumoRepository.findById(id, tenantId);
         if (!insumo) {
-            throw new Error('Insumo no encontrado');
+            throw new NotFoundError('Insumo no encontrado', 'INSUMO_NO_ENCONTRADO');
         }
         await validarCodigoActualizacion(data.codigo, insumo.codigo, tenantId, id);
 
@@ -197,7 +198,7 @@ class InsumoService {
     static async delete(id, tenantId) {
         const insumo = await InsumoRepository.findById(id, tenantId);
         if (!insumo) {
-            throw new Error('Insumo no encontrado');
+            throw new NotFoundError('Insumo no encontrado', 'INSUMO_NO_ENCONTRADO');
         }
 
         // Si el insumo está en alguna receta es un uso real: no se borra, se avisa
@@ -206,10 +207,11 @@ class InsumoService {
         if (recetas.length > 0) {
             const nombres = [...new Set(recetas.map(r => r.producto_nombre || r.nombre_receta).filter(Boolean))];
             const lista = nombres.slice(0, 5).join(', ');
-            throw new Error(
+            throw new ConflictError(
                 `No se puede eliminar "${insumo.nombre}" porque está en la receta de: ${lista}` +
                     (nombres.length > 5 ? ` y ${nombres.length - 5} más.` : '.') +
-                    ' Quítalo de esas recetas primero.'
+                    ' Quítalo de esas recetas primero.',
+                'INSUMO_EN_USO'
             );
         }
 
@@ -219,8 +221,9 @@ class InsumoService {
             await InsumoRepository.deleteConHistorial(id, tenantId);
         } catch (e) {
             if (e.code === 'ER_ROW_IS_REFERENCED_2' || e.code === 'ER_ROW_IS_REFERENCED') {
-                throw new Error(
+                throw new ConflictError(
                     `No se puede eliminar "${insumo.nombre}" porque otra parte del sistema aún lo referencia. Déjalo sin usar en lugar de borrarlo.`,
+                    'INSUMO_EN_USO',
                     { cause: e }
                 );
             }
@@ -237,7 +240,7 @@ class InsumoService {
      */
     static async importFromExcel(tenantId, rows) {
         if (!rows || rows.length === 0) {
-            throw new Error('No hay registros válidos para importar');
+            throw new ValidationError('No hay registros válidos para importar', 'INSUMO_DATOS_INVALIDOS');
         }
         let creados = 0;
         let actualizados = 0;

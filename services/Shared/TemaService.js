@@ -5,6 +5,7 @@
 
 const TemaRepository = require('../../repositories/Shared/TemaRepository');
 const ParametroRepository = require('../../repositories/Shared/ParametroRepository');
+const { ConflictError, NotFoundError, ValidationError } = require('../../utils/errors');
 
 class TemaService {
     static async list(tenantId, activeOnly = true) {
@@ -22,11 +23,11 @@ class TemaService {
 
     static async create(tenantId, data) {
         if (!data.name || !data.name.trim()) {
-            throw new Error('El nombre del tema es requerido');
+            throw new ValidationError('El nombre del tema es requerido', 'TEMA_DATOS_INVALIDOS');
         }
         const exists = await TemaRepository.findByName(data.name.trim(), tenantId);
         if (exists) {
-            throw new Error('Ya existe un tema con ese nombre');
+            throw new ConflictError('Ya existe un tema con ese nombre', 'TEMA_DUPLICADO');
         }
         return TemaRepository.create(tenantId, {
             name: data.name.trim(),
@@ -37,12 +38,12 @@ class TemaService {
     static async update(id, tenantId, data) {
         const tema = await TemaRepository.findById(id, tenantId);
         if (!tema) {
-            throw new Error('Tema no encontrado');
+            throw new NotFoundError('Tema no encontrado', 'TEMA_NO_ENCONTRADO');
         }
         if (data.name && data.name.trim() !== tema.name) {
             const exists = await TemaRepository.findByName(data.name.trim(), tenantId, id);
             if (exists) {
-                throw new Error('Ya existe un tema con ese nombre');
+                throw new ConflictError('Ya existe un tema con ese nombre', 'TEMA_DUPLICADO');
             }
         }
         await TemaRepository.update(id, tenantId, {
@@ -58,7 +59,7 @@ class TemaService {
     static async delete(id, tenantId) {
         const tema = await TemaRepository.findById(id, tenantId);
         if (!tema) {
-            throw new Error('Tema no encontrado');
+            throw new NotFoundError('Tema no encontrado', 'TEMA_NO_ENCONTRADO');
         }
         await TemaRepository.delete(id, tenantId);
         return { message: 'Tema eliminado' };
@@ -71,7 +72,7 @@ class TemaService {
     static async setParametros(temaId, tenantId, parametroIds) {
         const tema = await TemaRepository.findById(temaId, tenantId);
         if (!tema) {
-            throw new Error('Tema no encontrado');
+            throw new NotFoundError('Tema no encontrado', 'TEMA_NO_ENCONTRADO');
         }
         await TemaRepository.setParametros(temaId, parametroIds || []);
         return { message: 'Parámetros actualizados' };
