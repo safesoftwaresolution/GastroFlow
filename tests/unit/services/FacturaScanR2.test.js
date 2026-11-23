@@ -51,9 +51,10 @@ describe('FacturaScanService.confirmar con R2 configurado', () => {
     });
 
     it('con «ya la pagué» la factura se crea primero y recién después se marca pagada', async () => {
-        const r = await FacturaScanService.confirmar(7, { archivo: JPEG, campos: { ...CAMPOS, ya_pagada: '1' } });
+        const campos = { ...CAMPOS, ya_pagada: '1', metodo_pago: 'efectivo' };
+        const r = await FacturaScanService.confirmar(7, { archivo: JPEG, campos });
         expect(r.estado).toBe('pagada');
-        expect(ProveedorFacturaRepository.marcarComoPagada).toHaveBeenCalledWith(55, 7);
+        expect(ProveedorFacturaRepository.marcarComoPagada).toHaveBeenCalledWith(55, 7, 'efectivo');
         expect(ProveedorFacturaRepository.create.mock.invocationCallOrder[0]).toBeLessThan(
             ProveedorFacturaRepository.marcarComoPagada.mock.invocationCallOrder[0]
         );

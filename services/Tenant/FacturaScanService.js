@@ -312,6 +312,10 @@ class FacturaScanService {
             throw new FacturaDuplicadaError(duplicada);
         }
 
+        // El método de pago se comprueba ANTES de guardar: si es inválido no debe quedar una factura a medias.
+        const yaPagada = campos.ya_pagada === true || campos.ya_pagada === 'true' || campos.ya_pagada === '1';
+        const metodoPago = yaPagada ? ProveedorFacturaService.normalizarMetodoPago(campos.metodo_pago) : null;
+
         const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[tipo.mime] || 'jpg';
         const id = await ProveedorFacturaService.create(tenantId, {
             proveedor_id: proveedorId,
@@ -326,9 +330,8 @@ class FacturaScanService {
             notas: 'Registrada desde una foto (leída con IA)'
         });
 
-        const yaPagada = campos.ya_pagada === true || campos.ya_pagada === 'true' || campos.ya_pagada === '1';
         if (yaPagada) {
-            await ProveedorFacturaService.marcarComoPagada(id, tenantId);
+            await ProveedorFacturaService.marcarComoPagada(id, tenantId, metodoPago);
         }
         return {
             id,

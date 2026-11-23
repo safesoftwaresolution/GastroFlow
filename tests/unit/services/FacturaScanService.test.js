@@ -240,6 +240,10 @@ describe('FacturaScanService.confirmar', () => {
         ProveedorFacturaRepository.buscarDuplicada.mockResolvedValue(null);
         ProveedorFacturaService.create.mockResolvedValue(77);
         ProveedorFacturaService.marcarComoPagada.mockResolvedValue(true);
+        // El servicio está simulado, pero la validación del método de pago debe ser la real.
+        ProveedorFacturaService.normalizarMetodoPago.mockImplementation(
+            jest.requireActual('../../../services/Tenant/ProveedorFacturaService').normalizarMetodoPago
+        );
     });
 
     it('crea la factura pendiente con la foto adjunta y verifica el proveedor en el restaurante de la sesión', async () => {
@@ -264,10 +268,31 @@ describe('FacturaScanService.confirmar', () => {
         expect(ProveedorFacturaService.marcarComoPagada).not.toHaveBeenCalled();
     });
 
-    it('si ya está pagada, la marca como pagada', async () => {
-        const r = await FacturaScanService.confirmar(7, { archivo: JPEG, campos: { ...CAMPOS, ya_pagada: '1' } });
+    it('si ya está pagada, la marca como pagada con el método elegido', async () => {
+        const campos = { ...CAMPOS, ya_pagada: '1', metodo_pago: 'transferencia' };
+        const r = await FacturaScanService.confirmar(7, { archivo: JPEG, campos });
         expect(r.estado).toBe('pagada');
-        expect(ProveedorFacturaService.marcarComoPagada).toHaveBeenCalledWith(77, 7);
+        expect(ProveedorFacturaService.marcarComoPagada).toHaveBeenCalledWith(77, 7, 'transferencia');
+    });
+
+    it('si ya está pagada y no se indicó método, queda sin método (null)', async () => {
+        await FacturaScanService.confirmar(7, { archivo: JPEG, campos: { ...CAMPOS, ya_pagada: '1' } });
+        expect(ProveedorFacturaService.marcarComoPagada).toHaveBeenCalledWith(77, 7, null);
+    });
+
+    it('un método de pago inválido se rechaza ANTES de guardar la factura', async () => {
+        const campos = { ...CAMPOS, ya_pagada: '1', metodo_pago: 'bitcoin' };
+        await expect(FacturaScanService.confirmar(7, { archivo: JPEG, campos })).rejects.toMatchObject({
+            code: 'FACTURA_METODO_PAGO_INVALIDO'
+        });
+        expect(ProveedorFacturaService.create).not.toHaveBeenCalled();
+    });
+
+    it('el método de pago se ignora si la factura no se marcó como pagada', async () => {
+        const campos = { ...CAMPOS, metodo_pago: 'bitcoin' };
+        const r = await FacturaScanService.confirmar(7, { archivo: JPEG, campos });
+        expect(r.estado).toBe('pendiente');
+        expect(ProveedorFacturaService.marcarComoPagada).not.toHaveBeenCalled();
     });
 
     it('bloquea una factura repetida y devuelve la existente; con forzar la guarda', async () => {

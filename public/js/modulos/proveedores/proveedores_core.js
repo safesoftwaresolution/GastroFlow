@@ -196,10 +196,14 @@ window.cargarFacturas = async function(proveedorId) {
   }
 };
 
+const METODOS_PAGO_FACTURA = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta', otro: 'Otro' };
+
 /** Badge de estado de pago + vencimiento (vencida en rojo si sigue pendiente). */
 function estadoFacturaHtml(f) {
   if (f.estado === 'pagada') {
-    return '<span class="badge bg-success-subtle text-success border border-success-subtle">Pagada</span>';
+    const metodo = METODOS_PAGO_FACTURA[f.metodo_pago];
+    const texto = metodo ? `Pagada · ${metodo}` : 'Pagada';
+    return `<span class="badge bg-success-subtle text-success border border-success-subtle">${GF.escapeHtml(texto)}</span>`;
   }
   if (!f.fecha_vencimiento) {
     return '<span class="badge bg-secondary-subtle text-secondary border">Pendiente</span>';
@@ -212,8 +216,19 @@ function estadoFacturaHtml(f) {
 }
 
 window.pagarFactura = async function(facturaId, proveedorId) {
+  const { isConfirmed, value: metodoPago } = await Swal.fire({
+    title: 'Marcar como pagada',
+    text: '¿Con qué se pagó?',
+    input: 'select',
+    inputOptions: METODOS_PAGO_FACTURA,
+    inputValue: 'efectivo',
+    showCancelButton: true,
+    confirmButtonText: 'Marcar como pagada',
+    cancelButtonText: 'Cancelar'
+  });
+  if (!isConfirmed) return;
   try {
-    await GF.api(`/proveedores/facturas/${facturaId}/pagar`, { method: 'PATCH' }, 'No se pudo marcar como pagada');
+    await GF.api.patch(`/proveedores/facturas/${facturaId}/pagar`, { metodo_pago: metodoPago }, 'No se pudo marcar como pagada');
     await window.cargarFacturas(proveedorId);
     GF.toast('Factura marcada como pagada');
   } catch (error) {

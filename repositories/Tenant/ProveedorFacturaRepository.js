@@ -7,7 +7,7 @@ class ProveedorFacturaRepository {
      */
     static async findAllByProveedor(tenantId, proveedorId) {
         const sql = `SELECT id, tenant_id, proveedor_id, numero_factura, fecha_emision, fecha_vencimiento,
-                           monto_total, estado, fecha_pago, archivo_nombre, archivo_tipo, archivo_size, notas, created_at
+                           monto_total, estado, fecha_pago, metodo_pago, archivo_nombre, archivo_tipo, archivo_size, notas, created_at
                     FROM proveedor_facturas
                     WHERE tenant_id = ? AND proveedor_id = ?
                     ORDER BY created_at DESC`;
@@ -81,10 +81,11 @@ class ProveedorFacturaRepository {
         return rows.map(r => r.archivo_key);
     }
 
-    static async marcarComoPagada(id, tenantId) {
-        const sql = `UPDATE proveedor_facturas SET estado = 'pagada', fecha_pago = CURDATE()
+    /** @param {string|null} metodoPago - ya validado por el servicio; null si no se indicó */
+    static async marcarComoPagada(id, tenantId, metodoPago = null) {
+        const sql = `UPDATE proveedor_facturas SET estado = 'pagada', fecha_pago = CURDATE(), metodo_pago = ?
                     WHERE id = ? AND tenant_id = ? AND estado = 'pendiente'`;
-        const [result] = await db.query(sql, [id, tenantId]);
+        const [result] = await db.query(sql, [metodoPago, id, tenantId]);
         return result.affectedRows > 0;
     }
 

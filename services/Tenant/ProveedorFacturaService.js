@@ -1,8 +1,29 @@
 const ProveedorFacturaRepository = require('../../repositories/Tenant/ProveedorFacturaRepository');
 const ProveedorRepository = require('../../repositories/Tenant/ProveedorRepository');
 const FacturaArchivoStorage = require('./FacturaArchivoStorage');
+const { ValidationError } = require('../../utils/errors');
+
+/** Con qué se puede pagar una factura de proveedor (clave guardada en la base → etiqueta que ve la persona). */
+const METODOS_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta', otro: 'Otro' };
 
 class ProveedorFacturaService {
+    /**
+     * Método de pago válido o null si no se indicó. Lo que llega del cliente nunca se guarda sin comprobar.
+     * @returns {string|null}
+     */
+    static normalizarMetodoPago(valor) {
+        const clave = String(valor ?? '')
+            .trim()
+            .toLowerCase();
+        if (!clave) {
+            return null;
+        }
+        if (!Object.hasOwn(METODOS_PAGO, clave)) {
+            throw new ValidationError('El método de pago no es válido', 'FACTURA_METODO_PAGO_INVALIDO');
+        }
+        return clave;
+    }
+
     static async listByProveedor(tenantId, proveedorId) {
         return ProveedorFacturaRepository.findAllByProveedor(tenantId, proveedorId);
     }
@@ -51,8 +72,9 @@ class ProveedorFacturaService {
         return ProveedorFacturaRepository.create(tenantId, data);
     }
 
-    static async marcarComoPagada(id, tenantId) {
-        const ok = await ProveedorFacturaRepository.marcarComoPagada(id, tenantId);
+    static async marcarComoPagada(id, tenantId, metodoPago = null) {
+        const metodo = ProveedorFacturaService.normalizarMetodoPago(metodoPago);
+        const ok = await ProveedorFacturaRepository.marcarComoPagada(id, tenantId, metodo);
         if (!ok) {
             throw new Error('Factura no encontrada o ya estaba pagada');
         }
@@ -71,3 +93,4 @@ class ProveedorFacturaService {
 }
 
 module.exports = ProveedorFacturaService;
+module.exports.METODOS_PAGO = METODOS_PAGO;

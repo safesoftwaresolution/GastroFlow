@@ -11,7 +11,13 @@ factura entra sola a los egresos y a «Cuentas por pagar» de Finanzas (módulo 
 2. **Revisar** — la foto queda al lado del formulario para comparar. Los campos dudosos se marcan con el motivo.
 3. **Confirmar** — `POST /proveedores/facturas/escaneada` (multipart: `archivo` + campos revisados) crea la factura con
    `ProveedorFacturaService.create` (el mismo almacén que las facturas subidas a mano) y, si se marcó «Ya la pagué»,
-   la marca como pagada.
+   la marca como pagada con el método elegido (`metodo_pago`: efectivo, transferencia, tarjeta u otro).
+
+**Método de pago.** Se guarda en `proveedor_facturas.metodo_pago` (migración 140, opcional). Lo valida
+`ProveedorFacturaService.normalizarMetodoPago` (lista cerrada; un valor distinto es `FACTURA_METODO_PAGO_INVALIDO`) y en
+el escaneo se comprueba antes de crear la factura. El botón de pagar de Proveedores → Facturas
+(`PATCH /proveedores/facturas/:id/pagar`, cuerpo `{ metodo_pago }`) pregunta «¿Con qué se pagó?» y el listado muestra
+«Pagada · Efectivo». Las facturas pagadas antes de este cambio quedan sin método. El método es solo informativo: Finanzas ya cuenta cada factura como costo por su fecha de emisión (pagada o no), así que marcarla como pagada no crea ningún egreso nuevo ni hay que registrarla otra vez como gasto manual.
 
 ## 2. Qué lee y qué avisa (`services/Tenant/FacturaScanService.js`)
 

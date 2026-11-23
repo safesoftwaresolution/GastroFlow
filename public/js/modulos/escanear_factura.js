@@ -57,6 +57,8 @@
         $('efDuplicado').classList.add('d-none');
         $('efForzar').checked = false;
         $('efPagada').checked = false;
+        $('efMetodoPago').value = 'efectivo';
+        $('efMetodoPagoGrupo').classList.add('d-none');
         mostrar('efPaso1');
         botones({ leer: true });
         $('efLeer').disabled = true;
@@ -221,6 +223,10 @@
         caja.classList.remove('d-none');
     }
 
+    $('efPagada').addEventListener('change', () => {
+        $('efMetodoPagoGrupo').classList.toggle('d-none', !$('efPagada').checked);
+    });
+
     $('efProveedor').addEventListener('change', () => {
         alternarProveedorNuevo();
         $('efDuplicado').classList.add('d-none');
@@ -267,6 +273,9 @@
         datos.append('fecha_vencimiento', $('efVence').value);
         datos.append('monto_total', total);
         datos.append('ya_pagada', $('efPagada').checked ? '1' : '');
+        if ($('efPagada').checked) {
+            datos.append('metodo_pago', $('efMetodoPago').value);
+        }
         datos.append('forzar_duplicado', $('efForzar').checked ? '1' : '');
 
         const btn = $('efGuardar');
