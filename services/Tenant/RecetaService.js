@@ -6,6 +6,7 @@
 const RecetaRepository = require('../../repositories/Tenant/RecetaRepository');
 const ProductRepository = require('../../repositories/Tenant/ProductRepository');
 const TenantOwnership = require('./TenantOwnership');
+const { ConflictError, NotFoundError, ValidationError } = require('../../utils/errors');
 
 class RecetaService {
     static async list(tenantId, filters = {}) {
@@ -32,15 +33,15 @@ class RecetaService {
 
     static async create(tenantId, data) {
         if (!data.producto_id || !data.nombre_receta) {
-            throw new Error('Producto y nombre de receta son requeridos');
+            throw new ValidationError('Producto y nombre de receta son requeridos', 'RECETA_DATOS_INVALIDOS');
         }
         const product = await ProductRepository.findById(data.producto_id, tenantId);
         if (!product) {
-            throw new Error('Producto no encontrado');
+            throw new NotFoundError('Producto no encontrado', 'RECETA_NO_ENCONTRADO');
         }
         const exists = await RecetaRepository.findByProductoId(data.producto_id, tenantId);
         if (exists) {
-            throw new Error('Este producto ya tiene una receta');
+            throw new ConflictError('Este producto ya tiene una receta', 'RECETA_DUPLICADO');
         }
         const recetaId = await RecetaRepository.create(tenantId, {
             producto_id: data.producto_id,
@@ -61,7 +62,7 @@ class RecetaService {
     static async update(id, tenantId, data) {
         const receta = await RecetaRepository.findById(id, tenantId);
         if (!receta) {
-            throw new Error('Receta no encontrada');
+            throw new NotFoundError('Receta no encontrada', 'RECETA_NO_ENCONTRADO');
         }
         if (data.ingredientes !== undefined) {
             await TenantOwnership.insumos(
@@ -83,7 +84,7 @@ class RecetaService {
     static async delete(id, tenantId) {
         const receta = await RecetaRepository.findById(id, tenantId);
         if (!receta) {
-            throw new Error('Receta no encontrada');
+            throw new NotFoundError('Receta no encontrada', 'RECETA_NO_ENCONTRADO');
         }
         await RecetaRepository.delete(id, tenantId);
         return { message: 'Receta eliminada' };
