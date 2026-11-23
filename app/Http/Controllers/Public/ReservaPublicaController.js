@@ -27,7 +27,6 @@ class ReservaPublicaController {
             const franjas = await ReservaService.disponibilidadPublica(req.params.token, req.query.fecha, req.query.personas);
             res.json({ franjas });
         } catch (error) {
-            console.error('Error en ReservaPublicaController.disponibilidad:', error.message);
             responderError(res, error, 'No se pudo consultar la disponibilidad');
         }
     }
@@ -44,7 +43,6 @@ class ReservaPublicaController {
             );
             res.json({ mesas });
         } catch (error) {
-            console.error('Error en ReservaPublicaController.mesas:', error.message);
             responderError(res, error, 'No se pudieron consultar las mesas');
         }
     }
@@ -60,7 +58,6 @@ class ReservaPublicaController {
             const r = await ReservaService.crearPublica(req.params.token, req.body, req.ip);
             res.status(201).json({ ok: true, estado: r.estado });
         } catch (error) {
-            console.error('Error en ReservaPublicaController.crear:', error.message);
             responderError(res, error, 'No se pudo crear la reserva. Intenta de nuevo.');
         }
     }

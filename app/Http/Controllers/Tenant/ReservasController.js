@@ -35,7 +35,6 @@ class ReservasController {
             const reservas = await ReservaService.listar(req.tenant.id, req.query.desde, req.query.hasta);
             res.json({ reservas });
         } catch (error) {
-            console.error('Error al listar reservas:', error);
             responderError(res, error, 'No se pudieron cargar las reservas');
         }
     }
@@ -53,7 +52,6 @@ class ReservasController {
             );
             res.json({ mesas });
         } catch (error) {
-            console.error('Error al consultar mesas disponibles:', error);
             responderError(res, error, 'No se pudieron consultar las mesas disponibles');
         }
     }
@@ -63,7 +61,6 @@ class ReservasController {
         try {
             res.json({ mesas: await ReservaService.guardarCapacidades(req.tenant.id, req.body) });
         } catch (error) {
-            console.error('Error al guardar capacidades de mesas:', error);
             responderError(res, error, 'No se pudieron guardar las capacidades');
         }
     }
@@ -73,7 +70,6 @@ class ReservasController {
         try {
             res.json({ mesas: await ReservaService.listarMesas(req.tenant.id) });
         } catch (error) {
-            console.error('Error al listar mesas para reservas:', error);
             responderError(res, error, 'No se pudieron cargar las mesas');
         }
     }
@@ -90,7 +86,6 @@ class ReservasController {
             );
             res.json({ franjas });
         } catch (error) {
-            console.error('Error al consultar disponibilidad:', error);
             responderError(res, error, 'No se pudo consultar la disponibilidad');
         }
     }
@@ -101,7 +96,6 @@ class ReservasController {
             const resultado = await ReservaService.crearInterna(req.tenant.id, req.body);
             res.status(201).json(resultado);
         } catch (error) {
-            console.error('Error al crear reserva:', error);
             responderError(res, error, 'No se pudo crear la reserva');
         }
     }
@@ -113,7 +107,6 @@ class ReservasController {
                 await ReservaService.cambiarEstado(Number.parseInt(req.params.id, 10), req.tenant.id, req.body?.estado)
             );
         } catch (error) {
-            console.error('Error al cambiar estado de reserva:', error);
             responderError(res, error, 'No se pudo cambiar el estado');
         }
     }
@@ -130,7 +123,6 @@ class ReservasController {
                 )
             );
         } catch (error) {
-            console.error('Error al asignar mesa a reserva:', error);
             responderError(res, error, 'No se pudo asignar la mesa');
         }
     }
@@ -140,7 +132,6 @@ class ReservasController {
         try {
             res.json({ config: await ReservaService.guardarConfig(req.tenant.id, req.body) });
         } catch (error) {
-            console.error('Error al guardar configuración de reservas:', error);
             responderError(res, error, 'No se pudo guardar la configuración');
         }
     }
@@ -150,7 +141,6 @@ class ReservasController {
         try {
             res.json({ config: await ReservaService.regenerarEnlace(req.tenant.id) });
         } catch (error) {
-            console.error('Error al regenerar enlace de reservas:', error);
             responderError(res, error, 'No se pudo regenerar el enlace');
         }
     }

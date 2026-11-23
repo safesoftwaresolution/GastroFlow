@@ -18,7 +18,6 @@ class FacturaScanController {
             if (responderErrorLlm(res, error, 'FACTURA_IA')) {
                 return;
             }
-            console.error('Error al analizar la factura:', error.message);
             responderError(res, error, 'No se pudo leer la factura. Intenta de nuevo.');
         }
     }
@@ -36,7 +35,6 @@ class FacturaScanController {
                 // Además del mensaje, la pantalla recibe la factura que ya existe para mostrarla.
                 return res.status(409).json({ error: error.message, codigo: error.code, duplicada: error.duplicada });
             }
-            console.error('Error al registrar la factura escaneada:', error.message);
             responderError(res, error, 'No se pudo guardar la factura. Intenta de nuevo.');
         }
     }

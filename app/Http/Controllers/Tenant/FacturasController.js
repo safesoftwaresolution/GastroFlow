@@ -4,6 +4,7 @@ const EventoService = require('../../../../services/Tenant/EventoService');
 const ConfiguracionService = require('../../../../services/Tenant/ConfiguracionService');
 const { AppError, responderError } = require('../../../../utils/errors');
 const { toFechaISOUtc, toFechaDia, hoyColombia } = require('../../../../utils/dateHelpers');
+const logger = require('../../../../utils/logger');
 
 class FacturasController {
     // GET /facturas/facturar
@@ -44,7 +45,7 @@ class FacturasController {
                 fechaVenta
             });
         } catch (error) {
-            console.error('Error al cargar pantalla de facturación:', error);
+            logger.error('Error al cargar pantalla de facturación:', { error: error?.message, stack: error?.stack });
             res.status(500).render('errors/internal', { error, user: req.user });
         }
     }
@@ -60,7 +61,7 @@ class FacturasController {
             });
             res.status(201).json(result);
         } catch (error) {
-            console.error('Error al crear factura:', error);
+            logger.error('Error al crear factura:', { error: error?.message, stack: error?.stack });
             if (error.status === 403) {
                 return res.status(403).json({ error: error.message });
             }
@@ -93,7 +94,7 @@ class FacturasController {
                 returnUrl
             });
         } catch (error) {
-            console.error('Error al obtener datos de factura:', error);
+            logger.error('Error al obtener datos de factura:', { error: error?.message, stack: error?.stack });
             if (
                 error.message === 'Factura no encontrada' ||
                 error.message.includes('detalles') ||
@@ -122,7 +123,7 @@ class FacturasController {
 
             res.json({ factura, detalles, config, tenant: req.tenant, printer });
         } catch (error) {
-            console.error('Error al obtener datos de factura (JSON):', error);
+            logger.error('Error al obtener datos de factura (JSON):', { error: error?.message, stack: error?.stack });
             if (
                 error.message === 'Factura no encontrada' ||
                 error.message.includes('detalles') ||
@@ -145,7 +146,7 @@ class FacturasController {
             const details = await FacturaService.getDetails(facturaId, tenantId);
             res.json(details);
         } catch (error) {
-            console.error('Error al obtener detalles de la factura:', error);
+            logger.error('Error al obtener detalles de la factura:', { error: error?.message, stack: error?.stack });
             if (error.message === 'Factura no encontrada') {
                 return res.status(404).json({ error: error.message });
             }
@@ -170,7 +171,10 @@ class FacturasController {
             }
             res.json({ message: 'Reintento programado' });
         } catch (error) {
-            console.error('Error al reintentar facturación electrónica:', error);
+            logger.error('Error al reintentar facturación electrónica:', {
+                error: error?.message,
+                stack: error?.stack
+            });
             res.status(500).json({ error: 'Error al reintentar facturación electrónica' });
         }
     }
@@ -185,7 +189,7 @@ class FacturasController {
             res.json(await FacturaService.getEditable(tenantId, req.params.id));
         } catch (error) {
             if (!(error instanceof AppError)) {
-                console.error('Error al cargar la factura para editar:', error);
+                logger.error('Error al cargar la factura para editar:', { error: error?.message, stack: error?.stack });
             }
             responderError(res, error, 'Error al cargar la factura');
         }
@@ -202,7 +206,10 @@ class FacturasController {
             res.json({ success: true, ...resultado });
         } catch (error) {
             if (!(error instanceof AppError)) {
-                console.error('Error al editar la forma de pago de la factura:', error);
+                logger.error('Error al editar la forma de pago de la factura:', {
+                    error: error?.message,
+                    stack: error?.stack
+                });
             }
             responderError(res, error, 'Error al editar la factura');
         }
@@ -219,7 +226,10 @@ class FacturasController {
             res.json({ success: true, ...resultado });
         } catch (error) {
             if (!(error instanceof AppError)) {
-                console.error('Error al editar el cliente de la factura:', error);
+                logger.error('Error al editar el cliente de la factura:', {
+                    error: error?.message,
+                    stack: error?.stack
+                });
             }
             responderError(res, error, 'Error al editar la factura');
         }

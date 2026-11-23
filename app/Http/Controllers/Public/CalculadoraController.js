@@ -25,7 +25,6 @@ class CalculadoraController {
             const resultado = await CalculadoraService.calcularYRegistrar(req.body, req.ip);
             res.status(201).json({ ok: true, resultado });
         } catch (error) {
-            console.error('Error en CalculadoraController.calcular:', error.message);
             responderError(res, error, 'No se pudo calcular. Intenta de nuevo.');
         }
     }
