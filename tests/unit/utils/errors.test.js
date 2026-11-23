@@ -62,6 +62,17 @@ describe('responderError', () => {
         expect(res.json).toHaveBeenCalledWith({ error: 'Error al crear cliente' });
     });
 
+    test('un 500 se registra en el logger con su causa y un 4xx no', () => {
+        const logger = require('../../../utils/logger');
+        const spy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+        responderError(crearRes(), new Error('ER_LOCK_WAIT_TIMEOUT'), 'Error al cobrar');
+        expect(spy).toHaveBeenCalledWith('Error al cobrar', expect.objectContaining({ error: 'ER_LOCK_WAIT_TIMEOUT' }));
+        spy.mockClear();
+        responderError(crearRes(), new NotFoundError('x'), 'genérico');
+        expect(spy).not.toHaveBeenCalled();
+        spy.mockRestore();
+    });
+
     test('un AppError 5xx tampoco expone su mensaje', () => {
         const res = crearRes();
         responderError(res, new AppError('detalle interno', 500), 'Error al actualizar');

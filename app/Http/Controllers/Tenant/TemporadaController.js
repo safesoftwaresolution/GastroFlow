@@ -42,7 +42,6 @@ class TemporadaController {
         try {
             res.json({ tema: await TemaTemporadaService.guardar(req.tenant.id, req.body) });
         } catch (error) {
-            console.error('Error al guardar el tema de temporada:', error);
             responderError(res, error, 'No se pudo guardar el tema');
         }
     }
@@ -53,7 +52,6 @@ class TemporadaController {
             const r = await TemporadaService.crearPromocionDePlantilla(req.tenant.id, req.user?.id || null, req.body);
             res.status(201).json(r);
         } catch (error) {
-            console.error('Error al crear promoción de plantilla:', error);
             responderError(res, error, 'No se pudo crear la promoción');
         }
     }
@@ -63,7 +61,6 @@ class TemporadaController {
         try {
             res.json({ vigencias: await TemporadaService.listarVigencias(req.tenant.id) });
         } catch (error) {
-            console.error('Error al listar vigencias:', error);
             responderError(res, error, 'No se pudieron cargar las vigencias');
         }
     }
@@ -73,7 +70,6 @@ class TemporadaController {
         try {
             res.json(await TemporadaService.fijarVigencia(req.tenant.id, req.body));
         } catch (error) {
-            console.error('Error al fijar vigencia:', error);
             responderError(res, error, 'No se pudo guardar la vigencia');
         }
     }
@@ -83,7 +79,6 @@ class TemporadaController {
         try {
             res.json(await TemporadaService.quitarVigencia(req.tenant.id, req.params.productoId));
         } catch (error) {
-            console.error('Error al quitar vigencia:', error);
             responderError(res, error, 'No se pudo quitar la vigencia');
         }
     }

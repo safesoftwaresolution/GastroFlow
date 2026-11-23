@@ -50,7 +50,6 @@ class ResenasController {
             ]);
             res.json({ resenas, resumen });
         } catch (error) {
-            console.error('Error al listar reseñas:', error);
             responderError(res, error, 'No se pudieron cargar las reseñas');
         }
     }
@@ -61,7 +60,6 @@ class ResenasController {
             const config = await ResenaService.guardarConfig(req.tenant.id, req.body);
             res.json({ ok: true, config: await configParaVista(req, config) });
         } catch (error) {
-            console.error('Error al guardar la configuración de reseñas:', error.message);
             responderError(res, error, 'No se pudo guardar la configuración');
         }
     }
@@ -72,7 +70,6 @@ class ResenasController {
             const config = await ResenaService.regenerarEnlace(req.tenant.id);
             res.json({ ok: true, config: await configParaVista(req, config) });
         } catch (error) {
-            console.error('Error al regenerar el enlace de reseñas:', error.message);
             responderError(res, error, 'No se pudo cambiar el enlace');
         }
     }
@@ -83,7 +80,6 @@ class ResenasController {
             await ResenaService.marcarAtendida(req.tenant.id, req.params.id, req.body?.atendida === true);
             res.json({ ok: true });
         } catch (error) {
-            console.error('Error al actualizar la reseña:', error.message);
             responderError(res, error, 'No se pudo actualizar la reseña');
         }
     }

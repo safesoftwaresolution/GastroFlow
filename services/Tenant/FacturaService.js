@@ -28,6 +28,7 @@ const MOTIVO_TURNO_CERRADO = {
     mensaje: 'El turno de caja de esta factura ya está cerrado: no se puede cambiar la forma de pago'
 };
 const { hoyColombia, resolverDiaPasado, toFechaDia } = require('../../utils/dateHelpers');
+const logger = require('../../utils/logger');
 
 /** Error de datos del usuario: el controlador lo devuelve como 400 con su mensaje. */
 function errorDeValidacion(mensaje) {
@@ -342,7 +343,10 @@ class FacturaService {
             cacheService.deleteByPrefix(`tenant_dashboard_stats_${tenantId}`);
             cacheService.delete('superadmin_dashboard_stats');
         } catch (cacheErr) {
-            console.error('Error opcional al invalidar caché de estadísticas:', cacheErr);
+            logger.error('Error opcional al invalidar caché de estadísticas:', {
+                error: cacheErr?.message,
+                stack: cacheErr?.stack
+            });
         }
 
         return {

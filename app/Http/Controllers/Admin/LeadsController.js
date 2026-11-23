@@ -27,7 +27,6 @@ class LeadsController {
             }
             res.json({ ok: true });
         } catch (error) {
-            console.error('Error al marcar el prospecto:', error.message);
             responderError(res, error, 'No se pudo actualizar el prospecto');
         }
     }

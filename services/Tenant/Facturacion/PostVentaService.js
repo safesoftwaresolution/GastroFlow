@@ -15,6 +15,7 @@ const InsumoRepository = require('../../../repositories/Tenant/InsumoRepository'
 const ProductRepository = require('../../../repositories/Tenant/ProductRepository');
 const cacheService = require('../../Shared/CacheService');
 const { esIdInsumoVirtual, insumoIdDeVirtual } = require('../../../utils/insumoVirtual');
+const logger = require('../../../utils/logger');
 
 const esCeramicaPorNombre = nombre => Boolean(nombre && String(nombre).toLowerCase().includes('cerámica'));
 const esCeramicaPorRegistro = r => Boolean(r && (esCeramicaPorNombre(r.nombre) || r.categoria_nombre === 'Cerámicas'));
@@ -53,7 +54,7 @@ class PostVentaService {
                 return false;
             });
         } catch (error) {
-            console.error('Error opcional en detección de cerámicas:', error);
+            logger.error('Error opcional en detección de cerámicas:', { error: error?.message, stack: error?.stack });
             return false;
         }
     }
@@ -102,7 +103,10 @@ class PostVentaService {
             const FacturacionElectronicaConfigService = require('../FacturacionElectronicaConfigService');
             await FacturacionElectronicaConfigService.encolarSiActivo(facturaId, tenantId);
         } catch (feErr) {
-            console.error('Error opcional al encolar factura electrónica:', feErr);
+            logger.error('Error opcional al encolar factura electrónica:', {
+                error: feErr?.message,
+                stack: feErr?.stack
+            });
         }
 
         // Sello de fidelización: idempotente por factura y solo aplica si el cliente tiene tarjeta (no lanza).
@@ -118,7 +122,10 @@ class PostVentaService {
             cacheService.deleteByPrefix(`tenant_dashboard_stats_${tenantId}`);
             cacheService.delete('superadmin_dashboard_stats');
         } catch (cacheErr) {
-            console.error('Error opcional al invalidar caché de estadísticas:', cacheErr);
+            logger.error('Error opcional al invalidar caché de estadísticas:', {
+                error: cacheErr?.message,
+                stack: cacheErr?.stack
+            });
         }
     }
 }

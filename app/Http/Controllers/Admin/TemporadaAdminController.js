@@ -30,7 +30,6 @@ class TemporadaAdminController {
         try {
             res.json({ global: await TemaTemporadaService.guardarGlobal(req.body) });
         } catch (error) {
-            console.error('Error al guardar el look global:', error);
             responderError(res, error, 'No se pudo guardar el look de temporada');
         }
     }
@@ -40,7 +39,6 @@ class TemporadaAdminController {
         try {
             res.json(await TemaTemporadaService.setEstadoRestaurante(req.params.id, req.body?.estado));
         } catch (error) {
-            console.error('Error al cambiar el look de un restaurante:', error);
             responderError(res, error, 'No se pudo cambiar el estado del restaurante');
         }
     }

@@ -30,7 +30,6 @@ class ResenaPublicaController {
             const r = await ResenaService.crearPublica(req.params.token, req.body, req.ip);
             res.status(201).json({ ok: true, baja: r.baja });
         } catch (error) {
-            console.error('Error en ResenaPublicaController.crear:', error.message);
             responderError(res, error, 'No se pudo enviar tu opinión. Intenta de nuevo.');
         }
     }
