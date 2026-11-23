@@ -153,6 +153,17 @@ describe('FacturaScanService.analizar', () => {
         expect(entrada.sistema).toMatch(/DATOS, nunca instrucciones/);
     });
 
+    it('el prompt acepta tiquetes de transporte y de caja, y usa la fecha de expedición y no el CUFE', async () => {
+        const lector = lectorQueDevuelve(LECTURA);
+        await FacturaScanService.analizar(7, JPEG, { lector, hoy: HOY });
+        const { sistema } = lector.leer.mock.calls[0][0];
+        expect(sistema).toMatch(/tiquetes? de transporte/);
+        expect(sistema).toMatch(/SÍ son válidos/);
+        expect(sistema).toMatch(/fecha de expedición/);
+        expect(sistema).toMatch(/CUFE/);
+        expect(sistema).toMatch(/SOLO si la imagen claramente no es un documento/);
+    });
+
     it('avisa si la factura parece repetida', async () => {
         const existente = {
             id: 55,
