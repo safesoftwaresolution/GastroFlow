@@ -1,5 +1,6 @@
 const WompiService = require('../../../../services/Shared/WompiService');
 const SuscripcionService = require('../../../../services/Admin/SuscripcionService');
+const logger = require('../../../../utils/logger');
 
 class WompiWebhookController {
     // POST /webhooks/wompi
@@ -12,12 +13,12 @@ class WompiWebhookController {
         try {
             firmaValida = WompiService.verificarFirmaWebhook(payload);
         } catch (err) {
-            console.error('Error verificando firma de webhook Wompi:', err.message);
+            logger.error('Error verificando firma de webhook Wompi:', { error: err?.message, stack: err?.stack });
             return res.status(401).json({ error: 'Firma inválida' });
         }
 
         if (!firmaValida) {
-            console.error('Webhook Wompi con firma inválida, ignorado');
+            logger.warn('Webhook Wompi con firma inválida, ignorado');
             return res.status(401).json({ error: 'Firma inválida' });
         }
 
@@ -36,7 +37,7 @@ class WompiWebhookController {
                 });
             }
         } catch (err) {
-            console.error('Error procesando webhook Wompi:', err.message);
+            logger.error('Error procesando webhook Wompi:', { error: err?.message, stack: err?.stack });
         }
     }
 }

@@ -79,7 +79,6 @@ class ClientesController {
             const result = await ClienteService.create(tenantId, req.body);
             res.status(201).json(result);
         } catch (error) {
-            console.error('Error al crear cliente:', error);
             responderError(res, error, 'Error al crear cliente');
         }
     }
@@ -94,7 +93,6 @@ class ClientesController {
             const result = await ClienteService.update(parseInt(req.params.id), tenantId, req.body);
             res.json(result);
         } catch (error) {
-            console.error('Error al actualizar cliente:', error);
             responderError(res, error, 'Error al actualizar cliente');
         }
     }
@@ -109,7 +107,6 @@ class ClientesController {
             const result = await ClienteService.delete(parseInt(req.params.id), tenantId);
             res.json(result);
         } catch (error) {
-            console.error('Error al eliminar cliente:', error);
             responderError(res, error, 'Error al eliminar cliente');
         }
     }

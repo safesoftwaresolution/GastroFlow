@@ -19,7 +19,6 @@ class CartaFotoController {
             if (responderErrorLlm(res, error, 'CARTA_IA')) {
                 return;
             }
-            console.error('Error al analizar la carta:', error.message);
             responderError(res, error, 'No se pudo leer la carta. Intenta de nuevo.');
         }
     }
@@ -30,7 +29,6 @@ class CartaFotoController {
             const resultado = await CartaFotoService.confirmar(req.tenant.id, req.body?.items, req.user?.id);
             res.json(resultado);
         } catch (error) {
-            console.error('Error al importar la carta:', error.message);
             responderError(res, error, 'No se pudo importar la carta. Intenta de nuevo.');
         }
     }

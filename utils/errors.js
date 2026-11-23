@@ -9,6 +9,8 @@
  * El mensaje de un AppError es seguro de mostrar al usuario: el manejador de errores y `responderError` lo
  * envían tal cual. Cualquier otro error (bug, base de datos caída) sigue siendo un 500 genérico.
  */
+const logger = require('./logger');
+
 class AppError extends Error {
     /**
      * @param {string} message - texto para el usuario
@@ -69,6 +71,12 @@ function responderError(res, error, mensajeGenerico = 'Error interno del servido
         }
         return res.status(error.statusCode).json(cuerpo);
     }
+    // Un 500 es un error inesperado: queda en el log (con su stack) aunque al cliente solo llegue el mensaje genérico.
+    logger.error(mensajeGenerico, {
+        error: error?.message,
+        code: error?.code,
+        stack: error?.stack
+    });
     return res.status(500).json({ error: mensajeGenerico });
 }
 

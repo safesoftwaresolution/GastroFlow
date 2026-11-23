@@ -7,6 +7,7 @@ const TenantOwnership = require('./TenantOwnership');
 const ComboArmableService = require('./ComboArmableService');
 const AbonoPedidoService = require('./Mesas/AbonoPedidoService');
 const PedidoAbonoRepository = require('../../repositories/Tenant/PedidoAbonoRepository');
+const logger = require('../../utils/logger');
 
 function errorDeValidacion(mensaje) {
     const err = new Error(mensaje);
@@ -148,8 +149,10 @@ class POSService {
                 const CocinaService = require('./CocinaService');
                 await CocinaService.cancelarPedidoPOS(deleted.pedidoCocinaId, tenantId);
             } catch (err) {
-                // eslint-disable-next-line no-console
-                console.error('Error al cancelar pedido de cocina al eliminar borrador POS:', err);
+                logger.error('Error al cancelar pedido de cocina al eliminar borrador POS:', {
+                    error: err?.message,
+                    stack: err?.stack
+                });
             }
         }
 
@@ -226,8 +229,7 @@ class POSService {
             }
             return result;
         } catch (err) {
-            // eslint-disable-next-line no-console
-            console.error('Error al enviar pedido POS a cocina:', err);
+            logger.error('Error al enviar pedido POS a cocina:', { error: err?.message, stack: err?.stack });
             return null;
         }
     }
