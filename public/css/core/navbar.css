@@ -28,6 +28,7 @@
     display: flex;
     align-items: center;
     gap: .4rem;
+    flex-shrink: 0; /* si el menú es largo, el nombre del restaurante no se encoge ni se corta */
 }
 
 .n-icon {
@@ -113,6 +114,12 @@
     padding: .2em .65em;
     cursor: pointer;
     transition: background .15s;
+    /* El plan y el usuario nunca se parten en dos líneas ni se aplastan, aunque el menú ocupe toda la barra */
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .n-plan:hover {
@@ -132,6 +139,7 @@
     color: #fff;
     font-size: .8rem;
     font-weight: 600;
+    white-space: nowrap;
 }
 
 .n-user:hover {
@@ -217,6 +225,29 @@
 
     .navbar .nav-link {
         padding: .5rem .75rem !important;
+    }
+}
+
+/* Plan y usuario (bloque de la derecha) siempre completos en escritorio */
+@media (min-width: 992px) {
+    .navbar-collapse > .navbar-nav:last-child {
+        flex-shrink: 0;
+    }
+}
+
+/* Monitores Full HD y portátiles grandes: con todos los módulos el menú cabe en una sola fila. Si hay más
+   enlaces de los que caben, la lista sigue pasando a una segunda fila (flex-wrap) sin deformar nada. */
+@media (min-width: 1281px) and (max-width: 1920px) {
+    .navbar .nav-link {
+        font-size: .76rem;
+        padding: .4rem .22rem !important;
+        gap: .18rem;
+    }
+    .navbar .nav-link i {
+        font-size: .85rem;
+    }
+    .ndiv {
+        margin: auto .05rem;
     }
 }
 
