@@ -6,6 +6,29 @@ const ProveedorFacturaRepository = require('../../../repositories/Tenant/Proveed
 describe('ProveedorFacturaRepository: SQL del archivo en R2', () => {
     beforeEach(() => jest.clearAllMocks());
 
+    it('marcarComoPagada guarda el método, solo si estaba pendiente y del restaurante indicado', async () => {
+        db.query.mockResolvedValue([{ affectedRows: 1 }]);
+        const ok = await ProveedorFacturaRepository.marcarComoPagada(55, 7, 'tarjeta');
+        expect(ok).toBe(true);
+        const [sql, valores] = db.query.mock.calls[0];
+        expect(sql).toMatch(/metodo_pago = \?/);
+        expect(sql).toMatch(/estado = 'pendiente'/);
+        expect(valores).toEqual(['tarjeta', 55, 7]);
+    });
+
+    it('marcarComoPagada sin método guarda NULL', async () => {
+        db.query.mockResolvedValue([{ affectedRows: 0 }]);
+        const ok = await ProveedorFacturaRepository.marcarComoPagada(55, 7);
+        expect(ok).toBe(false);
+        expect(db.query.mock.calls[0][1]).toEqual([null, 55, 7]);
+    });
+
+    it('el listado de facturas incluye el método de pago', async () => {
+        db.query.mockResolvedValue([[]]);
+        await ProveedorFacturaRepository.findAllByProveedor(7, 1);
+        expect(db.query.mock.calls[0][0]).toMatch(/metodo_pago/);
+    });
+
     it('el INSERT tiene tantas columnas como valores y en el orden correcto (archivo_key incluida)', async () => {
         db.query.mockResolvedValue([{ insertId: 55 }]);
         const buffer = Buffer.from('contenido');

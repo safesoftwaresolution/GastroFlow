@@ -77,6 +77,36 @@ describe('ProveedorFacturaService.create', () => {
     });
 });
 
+describe('ProveedorFacturaService.marcarComoPagada y método de pago', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    it('guarda el método de pago normalizado (sin importar mayúsculas ni espacios)', async () => {
+        ProveedorFacturaRepository.marcarComoPagada.mockResolvedValue(true);
+        await ProveedorFacturaService.marcarComoPagada(55, 7, '  Transferencia ');
+        expect(ProveedorFacturaRepository.marcarComoPagada).toHaveBeenCalledWith(55, 7, 'transferencia');
+    });
+
+    it.each([undefined, null, ''])('sin método (%p) se paga igual y queda en null', async valor => {
+        ProveedorFacturaRepository.marcarComoPagada.mockResolvedValue(true);
+        await ProveedorFacturaService.marcarComoPagada(55, 7, valor);
+        expect(ProveedorFacturaRepository.marcarComoPagada).toHaveBeenCalledWith(55, 7, null);
+    });
+
+    it.each(['bitcoin', 'constructor', '__proto__', 5])('rechaza el método %p sin tocar la base', async valor => {
+        await expect(ProveedorFacturaService.marcarComoPagada(55, 7, valor)).rejects.toMatchObject({
+            code: 'FACTURA_METODO_PAGO_INVALIDO'
+        });
+        expect(ProveedorFacturaRepository.marcarComoPagada).not.toHaveBeenCalled();
+    });
+
+    it('sigue fallando si la factura no existe o ya estaba pagada', async () => {
+        ProveedorFacturaRepository.marcarComoPagada.mockResolvedValue(false);
+        await expect(ProveedorFacturaService.marcarComoPagada(55, 7, 'efectivo')).rejects.toThrow(
+            'Factura no encontrada o ya estaba pagada'
+        );
+    });
+});
+
 describe('ProveedorFacturaService.delete', () => {
     beforeEach(() => {
         jest.clearAllMocks();

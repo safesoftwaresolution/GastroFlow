@@ -160,7 +160,11 @@ class ProveedoresController {
     static async pagarFactura(req, res) {
         try {
             const tenantId = req.tenant?.id;
-            await ProveedorFacturaService.marcarComoPagada(Number.parseInt(req.params.facturaId, 10), tenantId);
+            await ProveedorFacturaService.marcarComoPagada(
+                Number.parseInt(req.params.facturaId, 10),
+                tenantId,
+                req.body?.metodo_pago
+            );
             res.json({ success: true, message: 'Factura marcada como pagada' });
         } catch (error) {
             res.status(400).json({ error: error.message });

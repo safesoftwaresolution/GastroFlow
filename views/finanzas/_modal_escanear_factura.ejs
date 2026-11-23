@@ -87,6 +87,15 @@
                                 <input type="checkbox" role="switch" class="form-check-input" id="efPagada">
                                 <label for="efPagada" class="form-check-label fw-bold">Ya la pagué</label>
                             </div>
+                            <div id="efMetodoPagoGrupo" class="mt-2 d-none">
+                                <label for="efMetodoPago" class="form-label small fw-bold">Pagada con</label>
+                                <select id="efMetodoPago" class="form-select">
+                                    <option value="efectivo">Efectivo</option>
+                                    <option value="transferencia">Transferencia</option>
+                                    <option value="tarjeta">Tarjeta</option>
+                                    <option value="otro">Otro</option>
+                                </select>
+                            </div>
                             <div class="form-text">
                                 Si ya está pagada, se guarda como pagada. <strong>No registres ese pago otra vez como gasto manual</strong>: se contaría dos veces.
                             </div>
