@@ -120,6 +120,11 @@ El modelo solo puede invocar estas, y solo las que el usuario puede usar (permis
 `liberar_mesas_vacias` (una sola confirmación para liberar todas las mesas ocupadas sin items activos ni abonos, máx. 30; cada una se revisa de nuevo bajo bloqueo al ejecutar y las que ya tienen productos se omiten),
 `consultar_mesa`, `mesas_libres`, `estado_mesas` (total de mesas del salón y cuáles están libres u ocupadas; cuenta solo `mesas.tipo = 'fisica'`, no las filas virtuales `POS-n`/`WA-xxxx` que crean los pedidos del POS y de WhatsApp), `consultar_menu`, `ventas_hoy` y `ventas_periodo` (permiso `ventas.ver`; periodos hoy, ayer, 7 días, mes, mes pasado, año, histórico o dos fechas, con comparación y top de productos).
 
+Finanzas y proveedores (solo lectura):
+- `finanzas_periodo` (permiso `finanzas.ver`, sin módulo de plan: `modulo: null` en la herramienta, igual que la ruta `/finanzas`): ingresos, gastos totales, utilidad = ingresos − gastos, gastos de caja, costos fijos, facturas de proveedores, top 5 categorías de gasto, cuentas por pagar y variación vs. el periodo anterior. Usa `FinanzasService.getDashboardData`, o sea las mismas cifras de la pantalla Finanzas. Máximo 366 días; no ofrece "histórico". No calcula margen bruto por costo de producto: Finanzas tampoco lo tiene.
+- `compras_proveedores` (permiso `proveedores.ver` + módulo `proveedores`): ranking de proveedores por monto de facturas de proveedor (`proveedor_facturas.fecha_emision`), top 5. Solo cuenta facturas registradas, igual que Finanzas.
+- Los textos libres (movimientos, notas, archivos) nunca llegan al modelo; los nombres de categorías y proveedores se limpian con `textoSeguro`.
+
 El dinero se entrega al modelo ya escrito en pesos colombianos (`utils/pesosTexto.js`, campos `*_texto` + `moneda`) y el prompt le exige usarlos tal cual: así no inventa monedas (euros) ni deja cifras sin puntos de miles.
 
 El modelo nunca ve ni envía `tenant_id`, ni genera SQL. Mesa y producto se resuelven en el servidor por

@@ -22,6 +22,7 @@ jest.mock('../../../repositories/Tenant/AsistenteRepository', () => ({
 }));
 jest.mock('../../../repositories/Tenant/ProductRepository', () => ({ findById: jest.fn() }));
 jest.mock('../../../repositories/Tenant/StatsRepository', () => ({ getVentasHoy: jest.fn() }));
+jest.mock('../../../services/Tenant/FinanzasService', () => ({ getDashboardData: jest.fn() }));
 jest.mock('../../../repositories/Admin/AsistenteSistemaRepository', () => ({
     ventasDeRestaurante: jest.fn(),
     topProductos: jest.fn()
@@ -684,6 +685,29 @@ describe('AsistenteToolsService', () => {
                 total_texto: '350.000 pesos',
                 cantidad_ventas: 12
             });
+        });
+
+        it('finanzas_periodo solo con finanzas.ver (Finanzas no tiene módulo de plan); compras_proveedores exige su módulo', () => {
+            const defs = (permisos, allowedByPlan) =>
+                AsistenteToolsService.definiciones(ctx({ permisos, allowedByPlan })).map(d => d.name);
+
+            expect(defs(['finanzas.ver'], {})).toContain('finanzas_periodo');
+            expect(defs(['mesas.ver'], { mesas: true })).not.toContain('finanzas_periodo');
+
+            expect(defs(['proveedores.ver'], { proveedores: true })).toContain('compras_proveedores');
+            expect(defs(['proveedores.ver'], { proveedores: false })).not.toContain('compras_proveedores');
+            expect(defs(['finanzas.ver'], {})).not.toContain('compras_proveedores');
+        });
+
+        it('el acceso sin módulo solo vale con modulo: null explícito; ausente o desconocido sigue denegado', () => {
+            const acceso = (tool, extra) => AsistenteToolsService._tieneAcceso(ctx(extra), tool);
+
+            expect(acceso({ permiso: 'mesas.ver', modulo: null })).toBe(true);
+            expect(acceso({ permiso: 'mesas.ver' })).toBe(false);
+            expect(acceso({ permiso: 'mesas.ver', modulo: 'inexistente' })).toBe(false);
+            // modulo: null NO salta el permiso ni el tenant.
+            expect(acceso({ permiso: 'finanzas.ver', modulo: null })).toBe(false);
+            expect(acceso({ permiso: 'mesas.ver', modulo: null }, { tenantId: null })).toBe(false);
         });
 
         it('ventas_periodo está registrada con el permiso y módulo de ventas', () => {

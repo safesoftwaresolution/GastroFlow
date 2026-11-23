@@ -15,5 +15,7 @@ module.exports = {
     estado_mesas: require('./estadoMesas'),
     consultar_menu: require('./consultarMenu'),
     ventas_hoy: require('./ventasHoy'),
-    ventas_periodo: require('./ventasPeriodo')
+    ventas_periodo: require('./ventasPeriodo'),
+    finanzas_periodo: require('./finanzasPeriodo'),
+    compras_proveedores: require('./comprasProveedores')
 };
