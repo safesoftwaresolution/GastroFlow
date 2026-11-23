@@ -106,3 +106,29 @@ describe('InsumoService.update (existencias actuales)', () => {
         expect(InventarioService.registrarAjuste).not.toHaveBeenCalled();
     });
 });
+
+describe('InsumoService: errores de dominio con código estable', () => {
+    const { ConflictError, NotFoundError, ValidationError } = require('../../../utils/errors');
+    beforeEach(() => jest.clearAllMocks());
+
+    it('borrar un insumo inexistente lanza NotFoundError (404)', async () => {
+        InsumoRepository.findById.mockResolvedValue(null);
+        const error = await InsumoService.delete(9, 1).catch(e => e);
+        expect(error).toBeInstanceOf(NotFoundError);
+        expect(error.code).toBe('INSUMO_NO_ENCONTRADO');
+    });
+
+    it('borrar un insumo usado en recetas lanza ConflictError (409) con el detalle', async () => {
+        InsumoRepository.findById.mockResolvedValue({ id: 9, nombre: 'Queso' });
+        InsumoRepository.findRecetasQueUsan.mockResolvedValue([{ producto_nombre: 'Pizza' }]);
+        const error = await InsumoService.delete(9, 1).catch(e => e);
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error.code).toBe('INSUMO_EN_USO');
+        expect(error.message).toMatch(/Pizza/);
+    });
+
+    it('crear sin código o nombre lanza ValidationError (400)', async () => {
+        const error = await InsumoService.create(1, { codigo: '', nombre: '' }).catch(e => e);
+        expect(error).toBeInstanceOf(ValidationError);
+    });
+});

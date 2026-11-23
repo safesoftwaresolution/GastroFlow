@@ -4,6 +4,7 @@
  */
 const ParametroRepository = require('../../repositories/Shared/ParametroRepository');
 const TemaRepository = require('../../repositories/Shared/TemaRepository');
+const { ConflictError, NotFoundError, ValidationError } = require('../../utils/errors');
 
 const CATALOGOS_INVENTARIO = {
     'CATEGORIAS DE INSUMO': [
@@ -51,11 +52,11 @@ class ParametroService {
 
     static async create(tenantId, data) {
         if (!data.name || !data.name.trim()) {
-            throw new Error('El nombre del parámetro es requerido');
+            throw new ValidationError('El nombre del parámetro es requerido', 'PARAMETRO_DATOS_INVALIDOS');
         }
         const exists = await ParametroRepository.findByName(data.name.trim(), tenantId);
         if (exists) {
-            throw new Error('Ya existe un parámetro con ese nombre');
+            throw new ConflictError('Ya existe un parámetro con ese nombre', 'PARAMETRO_DUPLICADO');
         }
         return ParametroRepository.create(tenantId, {
             name: data.name.trim(),
@@ -66,12 +67,12 @@ class ParametroService {
     static async update(id, tenantId, data) {
         const param = await ParametroRepository.findById(id, tenantId);
         if (!param) {
-            throw new Error('Parámetro no encontrado');
+            throw new NotFoundError('Parámetro no encontrado', 'PARAMETRO_NO_ENCONTRADO');
         }
         if (data.name && data.name.trim() !== param.name) {
             const exists = await ParametroRepository.findByName(data.name.trim(), tenantId, id);
             if (exists) {
-                throw new Error('Ya existe un parámetro con ese nombre');
+                throw new ConflictError('Ya existe un parámetro con ese nombre', 'PARAMETRO_DUPLICADO');
             }
         }
         await ParametroRepository.update(id, tenantId, {
@@ -84,7 +85,7 @@ class ParametroService {
     static async delete(id, tenantId) {
         const param = await ParametroRepository.findById(id, tenantId);
         if (!param) {
-            throw new Error('Parámetro no encontrado');
+            throw new NotFoundError('Parámetro no encontrado', 'PARAMETRO_NO_ENCONTRADO');
         }
         await ParametroRepository.delete(id, tenantId);
         return { message: 'Parámetro eliminado' };

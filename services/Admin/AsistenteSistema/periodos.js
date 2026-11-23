@@ -120,4 +120,4 @@ function resolverPeriodo(args, hoy = hoyColombia()) {
     return { desde: p.desde, hasta: p.hasta, etiqueta, anterior: anteriorDe(p) };
 }
 
-module.exports = { resolverPeriodo, PERIODOS };
+module.exports = { resolverPeriodo, PERIODOS, diasEntre };

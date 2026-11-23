@@ -66,6 +66,29 @@ class AsistenteRepository {
     }
 
     /**
+     * Total facturado por cada proveedor del tenant en un rango de días (fecha de emisión de la factura de
+     * proveedor, igual que Finanzas), de mayor a menor. Solo agregados: nunca notas ni archivos de la factura.
+     * @param {number} tenantId
+     * @param {string} desde 'YYYY-MM-DD'
+     * @param {string} hasta 'YYYY-MM-DD'
+     * @param {number} limite
+     * @returns {Promise<Array<{nombre:string, total:string|number, facturas:number}>>}
+     */
+    static async comprasPorProveedor(tenantId, desde, hasta, limite) {
+        const [filas] = await db.query(
+            `SELECT p.nombre AS nombre, COALESCE(SUM(pf.monto_total), 0) AS total, COUNT(*) AS facturas
+             FROM proveedor_facturas pf
+             INNER JOIN proveedores p ON p.id = pf.proveedor_id AND p.tenant_id = pf.tenant_id
+             WHERE pf.tenant_id = ? AND pf.fecha_emision BETWEEN ? AND ?
+             GROUP BY p.id, p.nombre
+             ORDER BY total DESC
+             LIMIT ?`,
+            [tenantId, desde, hasta, limite]
+        );
+        return filas;
+    }
+
+    /**
      * Nombre configurado del asistente para el tenant, o null si no se ha personalizado.
      * @param {number} tenantId
      * @returns {Promise<string|null>}

@@ -14,14 +14,18 @@ const { ToolError, AclaracionError, mensajeDe } = require('./tools/errores');
  * Contexto (`ctx`): { tenantId, userId, permisos, allowedByPlan } sale SIEMPRE de la sesión autenticada.
  */
 class AsistenteToolsService {
-    /** ¿El usuario puede usar esta herramienta? Exige permiso Y que el plan incluya el módulo. */
+    /**
+     * ¿El usuario puede usar esta herramienta? Exige permiso Y que el plan incluya el módulo.
+     * `modulo: null` se declara solo para permisos sin módulo de plan (Finanzas): ahí basta el permiso, igual que
+     * en la ruta `/finanzas`. Un `modulo` ausente o desconocido sigue sin dar acceso.
+     */
     static _tieneAcceso(ctx, tool) {
         return (
             Number.isInteger(ctx?.tenantId) &&
             ctx.tenantId > 0 &&
             Array.isArray(ctx.permisos) &&
             ctx.permisos.includes(tool.permiso) &&
-            ctx.allowedByPlan?.[tool.modulo] === true
+            (tool.modulo === null || ctx.allowedByPlan?.[tool.modulo] === true)
         );
     }
 

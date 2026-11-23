@@ -1,4 +1,5 @@
 const logger = require('../../../../utils/logger');
+const { responderError } = require('../../../../utils/errors');
 const InsumoService = require('../../../../services/Tenant/InsumoService');
 const RecetaService = require('../../../../services/Tenant/RecetaService');
 const CosteoService = require('../../../../services/Tenant/CosteoService');
@@ -84,7 +85,7 @@ class CosteoController {
             }));
             res.json(listWithCosto);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar los insumos');
         }
     }
 
@@ -97,7 +98,7 @@ class CosteoController {
             const created = await InsumoService.create(tenantId, req.body);
             res.status(201).json(created);
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            responderError(res, error, 'Error al crear el insumo');
         }
     }
 
@@ -203,7 +204,7 @@ class CosteoController {
             const result = await InsumoService.importFromExcel(tenantId, rows);
             res.json(result);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al importar los insumos');
         }
     }
 
@@ -221,7 +222,7 @@ class CosteoController {
             const withCosto = { ...insumo, costo_unitario: CosteoService.getCostoRealUnitario(insumo) };
             res.json(withCosto);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al consultar el insumo');
         }
     }
 
@@ -235,8 +236,7 @@ class CosteoController {
             await InsumoService.update(id, tenantId, req.body);
             res.json({ message: 'Insumo actualizado' });
         } catch (error) {
-            const statusCode = error.message === 'Insumo no encontrado' ? 404 : 400;
-            res.status(statusCode).json({ error: error.message });
+            responderError(res, error, 'Error al actualizar el insumo');
         }
     }
 
@@ -250,8 +250,7 @@ class CosteoController {
             await InsumoService.delete(id, tenantId);
             res.json({ message: 'Insumo eliminado' });
         } catch (error) {
-            const statusCode = error.message === 'Insumo no encontrado' ? 404 : 500;
-            res.status(statusCode).json({ error: error.message });
+            responderError(res, error, 'Error al eliminar el insumo');
         }
     }
 
@@ -269,7 +268,7 @@ class CosteoController {
             });
             res.json(list);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar las recetas');
         }
     }
 
@@ -285,7 +284,7 @@ class CosteoController {
             }
             res.json(receta);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al consultar la receta');
         }
     }
 
@@ -298,7 +297,7 @@ class CosteoController {
             const recetaId = await RecetaService.create(tenantId, req.body);
             res.status(201).json({ id: recetaId, message: 'Receta creada' });
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            responderError(res, error, 'Error al crear la receta');
         }
     }
 
@@ -312,8 +311,7 @@ class CosteoController {
             await RecetaService.update(id, tenantId, req.body);
             res.json({ message: 'Receta actualizada' });
         } catch (error) {
-            const statusCode = error.message === 'Receta no encontrada' ? 404 : 400;
-            res.status(statusCode).json({ error: error.message });
+            responderError(res, error, 'Error al actualizar la receta');
         }
     }
 
@@ -327,8 +325,7 @@ class CosteoController {
             await RecetaService.delete(id, tenantId);
             res.json({ message: 'Receta eliminada' });
         } catch (error) {
-            const statusCode = error.message === 'Receta no encontrada' ? 404 : 500;
-            res.status(statusCode).json({ error: error.message });
+            responderError(res, error, 'Error al eliminar la receta');
         }
     }
 
@@ -348,7 +345,7 @@ class CosteoController {
             }
             res.json(costeo);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al calcular el costeo del producto');
         }
     }
 
@@ -364,7 +361,7 @@ class CosteoController {
             }
             res.json(costeo);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al calcular el costeo de la receta');
         }
     }
 
@@ -377,7 +374,7 @@ class CosteoController {
             const alertas = await CosteoService.getAlertas(tenantId);
             res.json(alertas);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al calcular las alertas de costeo');
         }
     }
 
@@ -390,7 +387,7 @@ class CosteoController {
             const config = await CosteoService.getConfig(tenantId);
             res.json(config);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al leer la configuración de costeo');
         }
     }
 
@@ -403,7 +400,7 @@ class CosteoController {
             await CosteoService.saveConfig(tenantId, req.body);
             res.json({ message: 'Configuración guardada' });
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            responderError(res, error, 'Error al guardar la configuración de costeo');
         }
     }
 
@@ -416,7 +413,7 @@ class CosteoController {
             const resumen = await CosteoService.getResumenFinanciero(tenantId);
             res.json(resumen);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al calcular el resumen financiero');
         }
     }
 
@@ -430,7 +427,7 @@ class CosteoController {
             const total = await CostosFijosRepository.getTotalActivo(tenantId);
             res.json({ items: list || [], total: Math.round(total * 100) / 100 });
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar los costos fijos');
         }
     }
 
@@ -451,7 +448,7 @@ class CosteoController {
             });
             res.status(201).json({ id, message: 'Costo fijo creado' });
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            responderError(res, error, 'Error al crear el costo fijo');
         }
     }
 
@@ -469,7 +466,7 @@ class CosteoController {
             await CostosFijosRepository.update(id, tenantId, req.body);
             res.json({ message: 'Costo fijo actualizado' });
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            responderError(res, error, 'Error al actualizar el costo fijo');
         }
     }
 
@@ -487,7 +484,7 @@ class CosteoController {
             await CostosFijosRepository.delete(id, tenantId);
             res.json({ message: 'Costo fijo eliminado' });
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al eliminar el costo fijo');
         }
     }
 
@@ -501,7 +498,7 @@ class CosteoController {
             const list = await TemaService.list(tenantId);
             res.json(list);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar los temas');
         }
     }
 
@@ -517,7 +514,7 @@ class CosteoController {
             }
             res.json(tema);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al consultar el tema');
         }
     }
 
@@ -530,7 +527,7 @@ class CosteoController {
             const id = await TemaService.create(tenantId, req.body);
             res.status(201).json({ id, message: 'Tema creado' });
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            responderError(res, error, 'Error al crear el tema');
         }
     }
 
@@ -543,8 +540,7 @@ class CosteoController {
             await TemaService.update(Number.parseInt(req.params.id, 10), tenantId, req.body);
             res.json({ message: 'Tema actualizado' });
         } catch (error) {
-            const statusCode = error.message === 'Tema no encontrado' ? 404 : 400;
-            res.status(statusCode).json({ error: error.message });
+            responderError(res, error, 'Error al actualizar el tema');
         }
     }
 
@@ -557,8 +553,7 @@ class CosteoController {
             await TemaService.delete(Number.parseInt(req.params.id, 10), tenantId);
             res.json({ message: 'Tema eliminado' });
         } catch (error) {
-            const statusCode = error.message === 'Tema no encontrado' ? 404 : 500;
-            res.status(statusCode).json({ error: error.message });
+            responderError(res, error, 'Error al eliminar el tema');
         }
     }
 
@@ -571,7 +566,7 @@ class CosteoController {
             const list = await ParametroService.getByTemaId(Number.parseInt(req.params.id, 10), tenantId);
             res.json(list);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar los parámetros del tema');
         }
     }
 
@@ -584,7 +579,7 @@ class CosteoController {
             await TemaService.setParametros(Number.parseInt(req.params.id, 10), tenantId, req.body.parametro_ids || []);
             res.json({ message: 'Parámetros del tema actualizados' });
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            responderError(res, error, 'Error al guardar los parámetros del tema');
         }
     }
 
@@ -597,7 +592,7 @@ class CosteoController {
             const list = await ParametroService.list(tenantId);
             res.json(list);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar los parámetros');
         }
     }
 
@@ -613,7 +608,7 @@ class CosteoController {
             }
             res.json(param);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al consultar el parámetro');
         }
     }
 
@@ -626,7 +621,7 @@ class CosteoController {
             const id = await ParametroService.create(tenantId, req.body);
             res.status(201).json({ id, message: 'Parámetro creado' });
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            responderError(res, error, 'Error al crear el parámetro');
         }
     }
 
@@ -639,8 +634,7 @@ class CosteoController {
             await ParametroService.update(Number.parseInt(req.params.id, 10), tenantId, req.body);
             res.json({ message: 'Parámetro actualizado' });
         } catch (error) {
-            const statusCode = error.message === 'Parámetro no encontrado' ? 404 : 400;
-            res.status(statusCode).json({ error: error.message });
+            responderError(res, error, 'Error al actualizar el parámetro');
         }
     }
 
@@ -653,8 +647,7 @@ class CosteoController {
             await ParametroService.delete(Number.parseInt(req.params.id, 10), tenantId);
             res.json({ message: 'Parámetro eliminado' });
         } catch (error) {
-            const statusCode = error.message === 'Parámetro no encontrado' ? 404 : 500;
-            res.status(statusCode).json({ error: error.message });
+            responderError(res, error, 'Error al eliminar el parámetro');
         }
     }
 
@@ -670,7 +663,7 @@ class CosteoController {
             );
             res.json(list);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar los parámetros del producto');
         }
     }
 
@@ -688,7 +681,7 @@ class CosteoController {
             await ProductoParametroRepository.setParametrosForProducto(productoId, req.body.parametro_ids || []);
             res.json({ message: 'Parámetros del producto actualizados' });
         } catch (error) {
-            res.status(400).json({ error: error.message });
+            responderError(res, error, 'Error al guardar los parámetros del producto');
         }
     }
 }
