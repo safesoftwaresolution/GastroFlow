@@ -1,6 +1,7 @@
 const db = require('../../../config/database');
 const TenantSeederService = require('./TenantSeederService');
 const CacheService = require('../../Shared/CacheService');
+const FacturaArchivoStorage = require('../../Tenant/FacturaArchivoStorage');
 
 class TenantCRUDService {
     static async getAllTenants() {
@@ -196,6 +197,7 @@ class TenantCRUDService {
                 'tenant_audit',
                 'tenant_addons',
                 'suscripcion_pagos',
+                'proveedor_facturas',
                 'pedido_items',
                 'pedidos',
                 'movimientos_inventario',
@@ -226,6 +228,8 @@ class TenantCRUDService {
             await connection.commit();
             CacheService.delete(`tenant:${id}`);
             CacheService.delete(`addons:${id}`);
+            // Ya con el restaurante borrado: sus facturas en R2 ya no tienen dueño ni referencia. Best-effort: nunca lanza.
+            await FacturaArchivoStorage.borrarTodoDelRestaurante(id);
         } catch (error) {
             await connection.query('SET FOREIGN_KEY_CHECKS = 1'); // Ensure it's re-enabled
             await connection.rollback();

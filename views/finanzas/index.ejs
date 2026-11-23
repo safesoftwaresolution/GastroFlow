@@ -1,8 +1,19 @@
 <%- include('../partials/layout/head', { titulo: 'Estado de Resultados | Finanzas Corporativas' }) %>
     <%- include('../partials/layout/scripts', { swal: true, chart: true }) %>
     <link rel="stylesheet" href="/css/modulos/finanzas.css?v=<%= assetV %>">
+    <% if (typeof facturasScanDisponible !== 'undefined' && facturasScanDisponible) { %>
+    <link rel="stylesheet" href="/css/modulos/escanear_factura.css?v=<%= assetV %>">
+    <% } %>
 </head>
 <body>
+    <%
+        // «Escanear factura» crea facturas de proveedor: exige el módulo de proveedores y sus permisos, y la clave de IA.
+        const permisosUsuario = (user && user.permisos) || [];
+        const puedeEscanearFactura =
+            typeof facturasScanDisponible !== 'undefined' && facturasScanDisponible &&
+            allowedByPlan && allowedByPlan.proveedores &&
+            permisosUsuario.includes('proveedores.ver') && permisosUsuario.includes('proveedores.facturas');
+    %>
     <%- include('../partials/navbar', { user, tenant, allowedByPlan }) %>
 
     <div class="container py-4">
@@ -30,6 +41,11 @@
                 <a class="btn btn-outline-dark btn-finance" href="/finanzas/exportar-pdf?dias=<%= dias %>">
                     <i class="bi bi-file-earmark-pdf me-1"></i>Exportar PDF
                 </a>
+                <% if (puedeEscanearFactura) { %>
+                <button class="btn btn-outline-dark btn-finance" data-bs-toggle="modal" data-bs-target="#escanearFacturaModal" id="btnEscanearFactura">
+                    <i class="bi bi-camera me-1"></i>Escanear factura
+                </button>
+                <% } %>
                 <button class="btn btn-dark btn-finance" data-bs-toggle="modal" data-bs-target="#modalNuevoGasto">
                     <i class="bi bi-plus-lg me-1"></i>Registrar Operación
                 </button>
@@ -362,5 +378,9 @@
     <script type="application/json" id="finanzas-data"><%- jsonSeguro({ historico: resumen.historico || [], gastosPorCategoria: resumen.gastosPorCategoria || [] }) %></script>
     <script src="/js/core/money-input.js?v=<%= assetV %>"></script>
     <script src="/js/modulos/finanzas.js?v=<%= assetV %>"></script>
+    <% if (puedeEscanearFactura) { %>
+    <%- include('_modal_escanear_factura') %>
+    <script src="/js/modulos/escanear_factura.js?v=<%= assetV %>"></script>
+    <% } %>
 </body>
 </html>

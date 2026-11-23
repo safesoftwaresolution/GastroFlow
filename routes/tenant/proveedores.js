@@ -3,6 +3,30 @@ const router = express.Router();
 const multer = require('multer');
 const ProveedoresController = require('../../app/Http/Controllers/Tenant/ProveedoresController');
 const { requirePermission } = require('../../middleware/auth');
+const FacturaScanController = require('../../app/Http/Controllers/Tenant/FacturaScanController');
+const rateLimit = require('express-rate-limit');
+
+// Leer una factura con IA cuesta dinero y tarda: se limita por persona (no por IP: un restaurante comparte red).
+const limitarLecturaFactura = rateLimit({
+    keyGenerator: req => `factura:${req.tenant?.id}:${req.user?.id}`,
+    windowMs: 60 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: { keyGeneratorIpFallback: false },
+    message: { error: 'Ya leíste varias facturas seguidas. Intenta de nuevo en un rato.' }
+});
+const subirFotoFactura = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+// multer devuelve su propio error si la foto es muy grande: se convierte en un 400 claro en vez de un 500.
+const recibirFotoFactura = (req, res, next) =>
+    subirFotoFactura.single('imagen')(req, res, err => {
+        if (!err) {
+            return next();
+        }
+        const mensaje = err.code === 'LIMIT_FILE_SIZE' ? 'La foto pesa más de 5 MB.' : 'No se pudo recibir la foto.';
+        return res.status(400).json({ error: mensaje, codigo: 'FACTURA_IMAGEN_INVALIDA' });
+    });
 
 // Configuración de Multer para facturas de proveedores
 const upload = multer({
@@ -40,6 +64,24 @@ router.get('/:id/historial-costos', requirePermission('proveedores.ver'), Provee
 router.delete('/:id', requirePermission('proveedores.editar'), ProveedoresController.destroy);
 
 // --- Rutas de Facturas de Proveedores ---
+
+// Leer una foto de factura con IA y devolver un borrador (no guarda nada)
+router.post(
+    '/facturas/escanear',
+    requirePermission('proveedores.facturas'),
+    limitarLecturaFactura,
+    recibirFotoFactura,
+    FacturaScanController.analizar
+);
+
+// Registrar la factura ya revisada, con la foto adjunta como respaldo
+router.post(
+    '/facturas/escaneada',
+    requirePermission('proveedores.facturas'),
+    upload.single('archivo'),
+    manejarErrorUploadFactura,
+    FacturaScanController.confirmar
+);
 
 // Listar facturas de un proveedor
 router.get('/:id/facturas', requirePermission('proveedores.facturas'), ProveedoresController.listFacturas);

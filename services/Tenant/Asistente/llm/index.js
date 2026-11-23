@@ -55,10 +55,36 @@ function crearLectorImagenes(env = process.env, { fetchImpl } = {}) {
     });
 }
 
+/** Clave para leer facturas: FACTURAS_GROQ (propia de esta función) y, si no existe, la general GROQ_API_KEY. */
+function claveFacturas(env = process.env) {
+    return (env.FACTURAS_GROQ || '').trim() || (env.GROQ_API_KEY || '').trim();
+}
+
+/** ¿Hay una clave para leer facturas? Sin ella el botón «Escanear factura» no se ofrece. */
+function facturasConfigurado(env = process.env) {
+    return claveFacturas(env) !== '';
+}
+
+/**
+ * Lector de imágenes para facturas de proveedor: clave FACTURAS_GROQ (o GROQ_API_KEY), modelo
+ * GROQ_FACTURAS_MODEL (o GROQ_VISION_MODEL, o el de visión por defecto) y GROQ_VISION_TIMEOUT_MS.
+ */
+function crearLectorFacturas(env = process.env, { fetchImpl } = {}) {
+    const timeoutMs = Number.parseInt(env.GROQ_VISION_TIMEOUT_MS, 10);
+    return new GroqVision({
+        apiKey: claveFacturas(env),
+        model: (env.GROQ_FACTURAS_MODEL || '').trim() || (env.GROQ_VISION_MODEL || '').trim() || MODELO_VISION_DEFECTO,
+        timeoutMs: timeoutMs > 0 ? timeoutMs : undefined,
+        fetchImpl
+    });
+}
+
 module.exports = {
     crearProveedor,
     crearTranscriptor,
     crearLectorImagenes,
+    crearLectorFacturas,
+    facturasConfigurado,
     asistenteConfigurado,
     MODELO_DEFECTO,
     MODELO_VISION_DEFECTO

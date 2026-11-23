@@ -1,6 +1,8 @@
 const ProveedorService = require('../../../../services/Tenant/ProveedorService');
 const { exigirMimeReal, detectarMimeReal, nombreSeguro } = require('../../../../utils/validadorArchivos');
 const ProveedorFacturaService = require('../../../../services/Tenant/ProveedorFacturaService');
+const FacturaArchivoStorage = require('../../../../services/Tenant/FacturaArchivoStorage');
+const { AppError } = require('../../../../utils/errors');
 const ProveedorReporteRepository = require('../../../../repositories/Tenant/ProveedorReporteRepository');
 
 class ProveedoresController {
@@ -126,8 +128,14 @@ class ProveedoresController {
             const tenantId = req.tenant?.id;
             const factura = await ProveedorFacturaService.getById(Number.parseInt(req.params.facturaId, 10), tenantId);
 
+            // El archivo está en el bucket privado de R2 (facturas nuevas) o dentro de la base (facturas viejas).
+            // Con R2, la ruta se valida contra el restaurante de la sesión antes de pedir nada.
+            const contenido = factura.archivo_key
+                ? (await FacturaArchivoStorage.leer(factura.archivo_key, tenantId)).contenido
+                : factura.archivo_contenido;
+
             // Facturas guardadas antes de validar por contenido: se vuelve a detectar al servir.
-            const tipoReal = detectarMimeReal(factura.archivo_contenido);
+            const tipoReal = detectarMimeReal(contenido);
             if (!tipoReal) {
                 return res.status(415).json({ error: 'El archivo almacenado no es un PDF o imagen válido' });
             }
@@ -138,9 +146,13 @@ class ProveedoresController {
                 'Content-Disposition',
                 `inline; filename="${nombreSeguro(factura.archivo_nombre, 'factura')}"`
             );
-            res.send(factura.archivo_contenido);
+            res.send(contenido);
         } catch (error) {
-            res.status(404).json({ error: error.message });
+            // «No existe» es 404; un fallo de R2 u otro error inesperado no debe presentarse como si no existiera.
+            const noExiste = error instanceof AppError || error.message === 'Factura no encontrada';
+            res.status(noExiste ? 404 : 502).json({
+                error: noExiste ? error.message : 'No se pudo leer el archivo de la factura. Intenta de nuevo.'
+            });
         }
     }
 
@@ -148,7 +160,11 @@ class ProveedoresController {
     static async pagarFactura(req, res) {
         try {
             const tenantId = req.tenant?.id;
-            await ProveedorFacturaService.marcarComoPagada(Number.parseInt(req.params.facturaId, 10), tenantId);
+            await ProveedorFacturaService.marcarComoPagada(
+                Number.parseInt(req.params.facturaId, 10),
+                tenantId,
+                req.body?.metodo_pago
+            );
             res.json({ success: true, message: 'Factura marcada como pagada' });
         } catch (error) {
             res.status(400).json({ error: error.message });
