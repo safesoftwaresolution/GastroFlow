@@ -1,5 +1,6 @@
 const db = require('../../config/database');
 const { toFechaDia } = require('../../utils/dateHelpers');
+const ProveedorFacturaItemRepository = require('./ProveedorFacturaItemRepository');
 
 class ProveedorFacturaRepository {
     /**
@@ -36,7 +37,8 @@ class ProveedorFacturaRepository {
             archivo_key,
             archivo_tipo,
             archivo_size,
-            notas
+            notas,
+            items
         } = data;
 
         // El archivo vive en R2 (archivo_key) o, si R2 no está configurado, dentro de la base (archivo_contenido).
@@ -45,7 +47,7 @@ class ProveedorFacturaRepository {
                      archivo_nombre, archivo_contenido, archivo_key, archivo_tipo, archivo_size, notas)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
-        const [result] = await db.query(sql, [
+        const parametros = [
             tenantId,
             proveedor_id,
             numero_factura || null,
@@ -58,9 +60,27 @@ class ProveedorFacturaRepository {
             archivo_tipo,
             archivo_size,
             notas || null
-        ]);
+        ];
 
-        return result.insertId;
+        if (!items || items.length === 0) {
+            const [result] = await db.query(sql, parametros);
+            return result.insertId;
+        }
+
+        // Con ítems, la factura y su detalle se guardan juntos: si falla uno, no queda ninguno.
+        const conn = await db.getConnection();
+        try {
+            await conn.beginTransaction();
+            const [result] = await conn.query(sql, parametros);
+            await ProveedorFacturaItemRepository.insertarLote(conn, tenantId, result.insertId, proveedor_id, items);
+            await conn.commit();
+            return result.insertId;
+        } catch (error) {
+            await conn.rollback();
+            throw error;
+        } finally {
+            conn.release();
+        }
     }
 
     /** Solo la ruta del archivo en R2 (sin cargar la copia de la base, que puede pesar hasta 2 MB). */
