@@ -43,8 +43,22 @@
         return o;
     };
 
+    const items = ItemsFactura.crear($('efItems'), { totalFactura: () => Number(soloDigitos($('efTotal').value)) || 0 });
+
+    /** Lo que ya se le ha comprado al proveedor elegido: sirve para mostrar el último precio de cada ítem. */
+    async function cargarPrecios() {
+        const id = $('efProveedor').value;
+        if (!id || id === '__nuevo') {
+            items.setPrecios([]);
+            return;
+        }
+        items.setPrecios(await GF.api.getOr(`/proveedores/${id}/items`, []));
+    }
+
     function reiniciar() {
         archivo = null;
+        items.vaciar();
+        items.setPrecios([]);
         if (urlFoto) {
             URL.revokeObjectURL(urlFoto);
             urlFoto = null;
@@ -179,6 +193,8 @@
         $('efTotal').value = d.total != null ? pesos(d.total) : '';
         $('efEmision').value = d.fecha_emision || '';
         $('efVence').value = d.fecha_vencimiento || '';
+        items.setItems(d.items || []);
+        cargarPrecios();
 
         // Alertas: se marcan los campos dudosos y se listan los motivos.
         Object.values(CAMPO_INPUT).forEach(id => $(id).classList.remove('ef-dudoso'));
@@ -230,6 +246,7 @@
     $('efProveedor').addEventListener('change', () => {
         alternarProveedorNuevo();
         $('efDuplicado').classList.add('d-none');
+        cargarPrecios();
     });
     ['efNumero', 'efTotal', 'efEmision'].forEach(id =>
         $(id).addEventListener('input', () => {
@@ -239,6 +256,7 @@
     );
     $('efTotal').addEventListener('input', () => {
         $('efTotal').value = pesos(soloDigitos($('efTotal').value));
+        items.refrescar();
     });
 
     // ------------------------------------------------------------------ guardar
@@ -277,6 +295,10 @@
             datos.append('metodo_pago', $('efMetodoPago').value);
         }
         datos.append('forzar_duplicado', $('efForzar').checked ? '1' : '');
+        const detalle = items.getItems();
+        if (detalle.length > 0) {
+            datos.append('items', JSON.stringify(detalle));
+        }
 
         const btn = $('efGuardar');
         GF.cargando(btn, true);

@@ -109,8 +109,12 @@ window.deleteProveedor = async function(id) {
 window.abrirFacturas = async function(id, nombre) {
   document.getElementById('facturaProveedorId').value = id;
   document.getElementById('facturaProveedorNombre').innerText = nombre;
+  window.itemsFacturaManual?.vaciar();
+  window.itemsFacturaManual?.setPrecios([]);
+  document.getElementById('panelPrecios')?.classList.add('d-none');
   await window.cargarFacturas(id);
   window.ProveedoresModule.modalFacturas.show();
+  window.itemsFacturaManual?.setPrecios(await GF.api.getOr(`/proveedores/${id}/items`, []));
 };
 
 window.cargarFacturas = async function(proveedorId) {
@@ -146,6 +150,9 @@ window.cargarFacturas = async function(proveedorId) {
         <td>${estadoHtml}</td>
         <td class="text-end fw-bold text-dark">${monto}</td>
         <td class="text-center">
+          <button class="btn btn-sm btn-light border me-1" onclick="verDetalleFactura(${f.id})" title="Ver lo que se compró">
+            <i class="bi bi-list-ul text-primary"></i>
+          </button>
           <a href="/proveedores/facturas/${f.id}/ver" target="_blank" class="btn btn-sm btn-light border" title="Ver archivo">
             <i class="bi bi-file-earmark-pdf text-danger"></i>
           </a>
@@ -175,6 +182,9 @@ window.cargarFacturas = async function(proveedorId) {
               </div>
               <div class="d-flex justify-content-end">
                 <div class="btn-group">
+                  <button class="btn btn-sm btn-white border shadow-sm px-3 me-1" onclick="verDetalleFactura(${f.id})" title="Ver lo que se compró">
+                    <i class="bi bi-list-ul text-primary"></i>
+                  </button>
                   <a href="/proveedores/facturas/${f.id}/ver" target="_blank" class="btn btn-sm btn-white border shadow-sm px-3">
                     <i class="bi bi-eye text-primary"></i>
                   </a>
@@ -256,3 +266,145 @@ window.eliminarFactura = async function(facturaId, proveedorId) {
     }
   }
 };
+
+// --- LO COMPRADO Y SUS PRECIOS (historial por proveedor; no toca el inventario) ---
+
+const fechaDMA = f => (f ? String(f).split('-').reverse().join('/') : '');
+const cantidadTxt = n => Number(n).toLocaleString('es-CO', { maximumFractionDigits: 3 });
+const varTxt = pct =>
+  pct === null || pct === undefined
+    ? '<span class="text-muted">—</span>'
+    : `<span class="${pct > 0 ? 'itp-variacion-sube' : 'itp-variacion-baja'}">${pct > 0 ? '▲ +' : '▼ '}${String(pct).replace('.', ',')} %</span>`;
+let preciosCache = [];
+
+// Detalle de una factura: qué se compró, cantidad y precio.
+window.verDetalleFactura = async function(facturaId) {
+  try {
+    const items = await GF.api.get(`/proveedores/facturas/${facturaId}/items`, 'No se pudo cargar el detalle');
+    if (!items.length) {
+      Swal.fire({ icon: 'info', title: 'Sin detalle', text: 'Esta factura no tiene anotado lo que se compró.' });
+      return;
+    }
+    const filas = items
+      .map(
+        i => `<tr>
+          <td class="text-start">${GF.escapeHtml(i.descripcion)}</td>
+          <td class="text-end">${cantidadTxt(i.cantidad)} ${GF.escapeHtml(i.unidad || '')}</td>
+          <td class="text-end">${GF.dinero(i.valor_unitario)}</td>
+          <td class="text-end fw-bold">${GF.dinero(i.valor_total)}</td>
+        </tr>`
+      )
+      .join('');
+    const suma = items.reduce((s, i) => s + Number(i.valor_total), 0);
+    Swal.fire({
+      title: 'Lo que se compró',
+      width: 720,
+      confirmButtonText: 'Cerrar',
+      html: `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th class="text-start">Ítem</th><th class="text-end">Cantidad</th><th class="text-end">Unitario</th><th class="text-end">Total</th></tr></thead>
+        <tbody>${filas}</tbody></table></div>
+        <div class="text-end fw-bold mt-2">Suma: ${GF.dinero(suma)}</div>`
+    });
+  } catch (error) {
+    GF.handleError(error, 'No se pudo cargar el detalle de la factura');
+  }
+};
+
+window.togglePrecios = async function() {
+  const panel = document.getElementById('panelPrecios');
+  const abrir = panel.classList.contains('d-none');
+  panel.classList.toggle('d-none', !abrir);
+  if (abrir) {
+    await window.cargarPrecios(document.getElementById('facturaProveedorId').value);
+  }
+};
+
+window.cargarPrecios = async function(proveedorId) {
+  const cont = document.getElementById('listaPrecios');
+  cont.innerHTML = '<div class="text-center text-muted small py-3">Cargando…</div>';
+  try {
+    preciosCache = await GF.api.get(`/proveedores/${proveedorId}/items`, 'No se pudo cargar el historial de precios');
+    window.filtrarPrecios();
+  } catch (error) {
+    cont.innerHTML = '<div class="text-center text-danger small py-3">No se pudo cargar el historial de precios</div>';
+  }
+};
+
+window.filtrarPrecios = function() {
+  const cont = document.getElementById('listaPrecios');
+  const q = ItemsFactura.clave(document.getElementById('buscarPrecios').value);
+  const lista = preciosCache.filter(p => !q || p.clave.includes(q));
+  if (!lista.length) {
+    cont.innerHTML = `<div class="text-center text-muted small py-3">${
+      preciosCache.length ? 'Ningún ítem coincide con la búsqueda.' : 'Aún no hay ítems anotados en las facturas de este proveedor. Anótalos al cargar una factura.'
+    }</div>`;
+    return;
+  }
+  const filas = lista
+    .map(
+      p => `<tr class="itp-fila" role="button" data-clave="${GF.escapeHtml(p.clave)}" data-unidad="${GF.escapeHtml(p.unidad || '')}">
+        <td class="fw-bold">${GF.escapeHtml(p.descripcion)}</td>
+        <td>${GF.escapeHtml(p.unidad || '—')}</td>
+        <td class="text-end">${GF.dinero(p.ultimo_valor_unitario)}</td>
+        <td class="text-end">${varTxt(p.variacion_pct)}</td>
+        <td class="text-end small text-muted">${GF.dinero(p.minimo)} – ${GF.dinero(p.maximo)}</td>
+        <td class="text-end small">${GF.dinero(p.promedio)}</td>
+        <td class="text-end small">${p.compras}<span class="text-muted"> · ${fechaDMA(p.ultima_fecha)}</span></td>
+      </tr>`
+    )
+    .join('');
+  cont.innerHTML = `<div class="table-responsive" style="max-height: 320px;"><table class="table table-sm table-hover align-middle mb-0">
+    <thead class="bg-light sticky-top"><tr>
+      <th>Ítem</th><th>Unidad</th><th class="text-end">Último precio</th><th class="text-end">Cambio</th>
+      <th class="text-end">Mín – Máx</th><th class="text-end">Promedio</th><th class="text-end">Compras</th>
+    </tr></thead><tbody>${filas}</tbody></table></div>
+    <div class="form-text">Toca un ítem para ver todas sus compras. Solo se comparan precios de la misma unidad.</div>`;
+  cont.querySelectorAll('.itp-fila').forEach(tr =>
+    tr.addEventListener('click', () => alternarHistorialItem(tr, document.getElementById('facturaProveedorId').value))
+  );
+};
+
+// Línea de tendencia con los precios unitarios de la compra más antigua a la más reciente.
+function sparkline(compras) {
+  const precios = compras.map(c => Number(c.valor_unitario)).reverse();
+  if (precios.length < 2) {
+    return '';
+  }
+  const w = 260;
+  const h = 44;
+  const min = Math.min(...precios);
+  const max = Math.max(...precios);
+  const rango = max - min || 1;
+  const puntos = precios
+    .map((p, i) => `${((i / (precios.length - 1)) * (w - 8) + 4).toFixed(1)},${(h - 4 - ((p - min) / rango) * (h - 8)).toFixed(1)}`)
+    .join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Tendencia del precio unitario">
+    <polyline points="${puntos}" fill="none" stroke="currentColor" stroke-width="2" class="text-primary"/></svg>`;
+}
+
+async function alternarHistorialItem(tr, proveedorId) {
+  const siguiente = tr.nextElementSibling;
+  if (siguiente?.classList.contains('itp-detalle')) {
+    siguiente.remove();
+    return;
+  }
+  try {
+    const url = `/proveedores/${proveedorId}/items/historial?clave=${encodeURIComponent(tr.dataset.clave)}&unidad=${encodeURIComponent(tr.dataset.unidad)}`;
+    const compras = await GF.api.get(url, 'No se pudo cargar el historial del ítem');
+    const filas = compras
+      .map(
+        c => `<tr><td>${fechaDMA(c.fecha)}</td><td>${GF.escapeHtml(c.numero_factura || 'S/N')}</td>
+          <td class="text-end">${cantidadTxt(c.cantidad)}</td>
+          <td class="text-end">${GF.dinero(c.valor_unitario)}</td><td class="text-end">${GF.dinero(c.valor_total)}</td></tr>`
+      )
+      .join('');
+    const detalle = document.createElement('tr');
+    detalle.className = 'itp-detalle';
+    detalle.innerHTML = `<td colspan="7" class="bg-light">${sparkline(compras)}
+      <table class="table table-sm mb-0"><thead><tr><th>Fecha</th><th>Factura</th><th class="text-end">Cantidad</th>
+      <th class="text-end">Unitario</th><th class="text-end">Total</th></tr></thead><tbody>${filas}</tbody></table></td>`;
+    tr.after(detalle);
+  } catch (error) {
+    GF.handleError(error, 'No se pudo cargar el historial del ítem');
+  }
+}

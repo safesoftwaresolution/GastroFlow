@@ -71,6 +71,14 @@ $(function () {
     });
   }
 
+  // Detalle de lo comprado (opcional): historial de precios por proveedor, sin relación con el inventario.
+  const contenedorItems = document.getElementById('facturaItems');
+  const itemsFactura = contenedorItems
+    ? ItemsFactura.crear(contenedorItems, { totalFactura: () => Number(document.getElementById('monto_total').value) || 0 })
+    : null;
+  window.itemsFacturaManual = itemsFactura;
+  document.getElementById('monto_total')?.addEventListener('input', () => itemsFactura?.refrescar());
+
   document.getElementById('formCargarFactura')?.addEventListener('submit', async function (e) {
     e.preventDefault();
     const proveedorId = document.getElementById('facturaProveedorId').value;
@@ -81,6 +89,10 @@ $(function () {
       return;
     }
     const formData = new FormData(this);
+    const detalle = itemsFactura ? itemsFactura.getItems() : [];
+    if (detalle.length > 0) {
+      formData.append('items', JSON.stringify(detalle));
+    }
     const btn = this.querySelector('button[type="submit"]');
     const originalHtml = btn.innerHTML;
 
@@ -91,7 +103,9 @@ $(function () {
       const data = await GF.api(`/proveedores/${proveedorId}/facturas`, { method: 'POST', body: formData }, 'No se pudo subir el archivo');
       Swal.fire({ icon: 'success', title: '¡Éxito!', text: data.message, timer: 1500, showConfirmButton: false });
       this.reset();
+      itemsFactura?.vaciar();
       await window.cargarFacturas(proveedorId);
+      itemsFactura?.setPrecios(await GF.api.getOr(`/proveedores/${proveedorId}/items`, []));
     } catch (error) {
       GF.handleError(error, 'Error de red o archivo demasiado grande');
     } finally {

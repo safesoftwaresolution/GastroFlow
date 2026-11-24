@@ -3,6 +3,7 @@
     <link rel="stylesheet" href="/css/modulos/finanzas.css?v=<%= assetV %>">
     <% if (typeof facturasScanDisponible !== 'undefined' && facturasScanDisponible) { %>
     <link rel="stylesheet" href="/css/modulos/escanear_factura.css?v=<%= assetV %>">
+    <link rel="stylesheet" href="/css/modulos/items_factura.css?v=<%= assetV %>">
     <% } %>
 </head>
 <body>
@@ -380,6 +381,7 @@
     <script src="/js/modulos/finanzas.js?v=<%= assetV %>"></script>
     <% if (puedeEscanearFactura) { %>
     <%- include('_modal_escanear_factura') %>
+    <script src="/js/core/items-factura.js?v=<%= assetV %>"></script>
     <script src="/js/modulos/escanear_factura.js?v=<%= assetV %>"></script>
     <% } %>
 </body>

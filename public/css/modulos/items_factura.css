@@ -1,0 +1,138 @@
+/* Tabla de ítems de una factura de proveedor (escaneo y carga manual). Móvil primero. */
+.itf {
+    margin-top: 1rem;
+    padding: 0.75rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.75rem;
+    background: var(--bs-body-bg, #fff);
+}
+
+.itf-cab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+}
+
+.itf-filas {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+/* Cada ítem es una tarjeta: nombre arriba, y debajo cantidad, unidad, unitario y total en 2 columnas. */
+.itf-fila {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+    padding: 0.5rem;
+    border-radius: 0.6rem;
+    background: var(--bs-tertiary-bg, #f8f9fa);
+    position: relative;
+}
+
+.itf-fila .itf-desc {
+    grid-column: 1 / -1;
+    padding-right: 2.6rem; /* deja sitio al botón de quitar */
+}
+
+.itf-celda {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    margin: 0;
+    min-width: 0;
+}
+
+.itf-et {
+    font-size: 0.7rem;
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+.itf-borrar {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    width: 2rem;
+    height: 1.95rem;
+    padding: 0;
+    line-height: 1;
+}
+
+.itf-pista {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+}
+
+.itf-pista:empty {
+    display: none;
+}
+
+.itf-var {
+    font-weight: 700;
+}
+
+.itf-sube {
+    color: var(--bs-danger, #dc3545);
+}
+
+.itf-baja {
+    color: var(--bs-success, #198754);
+}
+
+.itf-pie {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    margin-top: 0.6rem;
+    font-size: 0.85rem;
+}
+
+.itf-suma {
+    font-weight: 700;
+}
+
+.itf-aviso {
+    color: var(--bs-warning-text-emphasis, #997404);
+}
+
+.itf-aviso:empty {
+    display: none;
+}
+
+/* Escritorio: todo el ítem en una sola línea. */
+@media (min-width: 768px) {
+    .itf-fila {
+        grid-template-columns: minmax(0, 3fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.3fr) 2rem;
+        align-items: start;
+    }
+
+    .itf-fila .itf-desc {
+        grid-column: auto;
+        padding-right: 0.5rem;
+        margin-top: 1.05rem; /* alinea con los campos que llevan etiqueta arriba */
+    }
+
+    .itf-borrar {
+        position: static;
+        width: 2rem;
+        margin-top: 1.05rem;
+    }
+}
+
+/* Resumen de precios por ítem (vista de histórico dentro de Proveedores). */
+.itp-variacion-sube {
+    color: var(--bs-danger, #dc3545);
+    font-weight: 700;
+}
+
+.itp-variacion-baja {
+    color: var(--bs-success, #198754);
+    font-weight: 700;
+}
