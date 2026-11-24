@@ -4,7 +4,7 @@ const { responderErrorLlm } = require('../../../../utils/responderErrorLlm');
 const { responderError } = require('../../../../utils/errors');
 
 class FacturaScanController {
-    // POST /proveedores/facturas/escanear   (multipart, campo "imagen") -> borrador, no guarda nada
+    // POST /proveedores/facturas/escanear   (multipart, campo "imagen" repetido: hasta 4 partes) -> borrador, no guarda nada
     static async analizar(req, res) {
         res.set('Cache-Control', 'no-store');
         try {
@@ -13,7 +13,12 @@ class FacturaScanController {
                     .status(503)
                     .json({ error: 'La lectura de facturas no está disponible todavía en este servidor.' });
             }
-            res.json(await FacturaScanService.analizar(req.tenant.id, req.file?.buffer));
+            res.json(
+                await FacturaScanService.analizar(
+                    req.tenant.id,
+                    (req.files || []).map(f => f.buffer)
+                )
+            );
         } catch (error) {
             if (responderErrorLlm(res, error, 'FACTURA_IA')) {
                 return;

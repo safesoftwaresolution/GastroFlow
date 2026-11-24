@@ -1,14 +1,17 @@
 /**
  * escanear_factura.js — Escanear una factura de proveedor desde Finanzas.
- * 1) La foto se reduce en el navegador y se envía a /proveedores/facturas/escanear (devuelve un borrador).
+ * 1) La foto (o hasta 4 fotos de una factura larga) se reduce en el navegador, se corta en trozos si es muy larga y se
+ *    envía a /proveedores/facturas/escanear (devuelve un borrador).
  * 2) El dueño revisa y corrige. 3) /proveedores/facturas/escaneada crea la factura con la foto adjunta.
  * Usa GF.api (public/js/core/gf.js). Todo texto que viene de la IA se inserta con textContent, nunca como HTML.
  */
 (function () {
     'use strict';
 
-    const MAX_LADO = 2000; // px: una factura tiene letra pequeña, necesita más resolución que una carta
-    const MAX_BYTES = 1900 * 1024; // el archivo adjunto de una factura admite hasta 2 MB
+    const MAX_FOTOS = 4; // fotos que se pueden juntar para una factura larga (el servidor admite hasta 4 imágenes)
+    const MAX_BYTES = 1900 * 1024; // el archivo adjunto de una factura admite hasta 2 MB; cada trozo cabe en 5 MB
+    const ANCHO_ARCHIVO = 1200; // px: ancho de la copia que se guarda como respaldo
+    const ALTO_ARCHIVO = 9000; // px: alto máximo de esa copia (los lienzos del navegador tienen un tope)
 
     const $ = id => document.getElementById(id);
     const modalEl = $('escanearFacturaModal');
@@ -16,8 +19,11 @@
         return;
     }
 
-    let archivo = null; // Blob JPEG listo para enviar
-    let urlFoto = null;
+    let fotos = []; // fotos elegidas: { file, url }
+    let trozos = []; // Blob JPEG que se envían a leer (una factura larga se corta en varios)
+    let archivo = null; // Blob JPEG con TODA la factura, que se guarda como respaldo
+    let urlFoto = null; // vista de la factura completa para comparar al revisar
+    let preparando = Promise.resolve();
 
     const mostrar = id => {
         ['efPaso1', 'efCargando', 'efPaso2', 'efPaso3'].forEach(p => $(p).classList.toggle('d-none', p !== id));
@@ -56,16 +62,12 @@
     }
 
     function reiniciar() {
-        archivo = null;
         items.vaciar();
         items.setPrecios([]);
-        if (urlFoto) {
-            URL.revokeObjectURL(urlFoto);
-            urlFoto = null;
-        }
+        liberarFotos();
         $('efArchivo').value = '';
-        $('efPrevia').classList.add('d-none');
-        $('efArchivoTexto').textContent = 'Elegir o tomar una foto';
+        $('efGaleria').value = '';
+        pintarMiniaturas();
         mostrarError('efError', '');
         mostrarError('efErrorGuardar', '');
         $('efDuplicado').classList.add('d-none');
@@ -80,64 +82,197 @@
 
     // ------------------------------------------------------------------ foto
 
-    /** Reduce la foto a MAX_LADO y la convierte a JPEG; baja calidad o tamaño hasta que quepa en el adjunto de 2 MB. */
-    async function reducir(file) {
-        let bitmap;
+    async function abrirBitmap(file) {
         try {
-            bitmap = await createImageBitmap(file);
+            return await createImageBitmap(file);
         } catch {
             throw new Error('No pudimos abrir esa foto. Usa una imagen JPG, PNG o WebP.');
         }
-        let escala = Math.min(1, MAX_LADO / Math.max(bitmap.width, bitmap.height));
-        let blob = null;
-        for (const calidad of [0.85, 0.75, 0.65, 0.55]) {
-            const lienzo = document.createElement('canvas');
-            lienzo.width = Math.round(bitmap.width * escala);
-            lienzo.height = Math.round(bitmap.height * escala);
-            const ctx = lienzo.getContext('2d');
-            ctx.fillStyle = '#fff'; // los PNG con fondo transparente quedarían negros en JPEG
-            ctx.fillRect(0, 0, lienzo.width, lienzo.height);
-            ctx.drawImage(bitmap, 0, 0, lienzo.width, lienzo.height);
-            blob = await new Promise(resolve => lienzo.toBlob(resolve, 'image/jpeg', calidad));
-            if (blob && blob.size <= MAX_BYTES) {
-                break;
-            }
-            escala *= 0.85;
-        }
-        bitmap.close?.();
-        if (!blob || blob.size > MAX_BYTES) {
-            throw new Error('La foto es demasiado pesada. Intenta con otra.');
-        }
-        return blob;
     }
 
-    $('efArchivo').addEventListener('change', async () => {
-        const file = $('efArchivo').files[0];
-        mostrarError('efError', '');
-        if (!file) {
-            return;
+    /** Dibuja una franja de la foto en un lienzo con fondo blanco (los PNG transparentes quedarían negros en JPEG). */
+    function dibujar(bitmap, sy, sh, ancho, alto) {
+        const lienzo = document.createElement('canvas');
+        lienzo.width = Math.max(1, Math.round(ancho));
+        lienzo.height = Math.max(1, Math.round(alto));
+        const ctx = lienzo.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+        ctx.drawImage(bitmap, 0, sy, bitmap.width, sh, 0, 0, lienzo.width, lienzo.height);
+        return lienzo;
+    }
+
+    /** JPEG del lienzo; baja la calidad hasta que quepa en MAX_BYTES. Null si ni así cabe. */
+    async function aJpeg(lienzo) {
+        for (const calidad of [0.85, 0.75, 0.65, 0.55]) {
+            const blob = await new Promise(resolve => lienzo.toBlob(resolve, 'image/jpeg', calidad));
+            if (blob && blob.size <= MAX_BYTES) {
+                return blob;
+            }
         }
-        $('efLeer').disabled = true;
-        try {
-            archivo = await reducir(file);
+        return null;
+    }
+
+    /** Los trozos de UNA foto (uno solo si no es larga), cada uno en JPEG que cabe en el límite. */
+    async function trocear(bitmap, maxTrozos) {
+        const plan = CortarFactura.calcularTrozos({ ancho: bitmap.width, alto: bitmap.height, maxTrozos });
+        const piezas = [];
+        for (const t of plan.trozos) {
+            let blob = null;
+            let factor = 1;
+            for (let intento = 0; intento < 4 && !blob; intento++) {
+                blob = await aJpeg(dibujar(bitmap, t.sy, t.sh, plan.anchoSalida * factor, t.alto * factor));
+                factor *= 0.85;
+            }
+            if (!blob) {
+                throw new Error('La foto es demasiado pesada. Intenta con otra.');
+            }
+            piezas.push(blob);
+        }
+        return piezas;
+    }
+
+    /** Una sola imagen con TODAS las fotos una debajo de otra: es la copia que se guarda como respaldo. */
+    async function construirArchivo(bitmaps) {
+        const anchoMax = Math.max(...bitmaps.map(b => b.width));
+        let ancho = Math.min(ANCHO_ARCHIVO, anchoMax);
+        const alturas = bitmaps.map(b => (b.height * ancho) / b.width);
+        const total = alturas.reduce((s, a) => s + a, 0);
+        if (total > ALTO_ARCHIVO) {
+            ancho *= ALTO_ARCHIVO / total;
+        }
+        for (let intento = 0; intento < 6; intento++) {
+            const altos = bitmaps.map(b => (b.height * ancho) / b.width);
+            const lienzo = document.createElement('canvas');
+            lienzo.width = Math.max(1, Math.round(ancho));
+            lienzo.height = Math.max(1, Math.round(altos.reduce((s, a) => s + a, 0)));
+            const ctx = lienzo.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+            let y = 0;
+            bitmaps.forEach((b, i) => {
+                ctx.drawImage(b, 0, y, lienzo.width, altos[i]);
+                y += altos[i];
+            });
+            const blob = await aJpeg(lienzo);
+            if (blob) {
+                return blob;
+            }
+            ancho *= 0.85;
+        }
+        throw new Error('Las fotos son demasiado pesadas. Intenta con menos o con otra.');
+    }
+
+    function liberarFotos() {
+        fotos.forEach(f => URL.revokeObjectURL(f.url));
+        fotos = [];
+        trozos = [];
+        archivo = null;
+        if (urlFoto) {
+            URL.revokeObjectURL(urlFoto);
+            urlFoto = null;
+        }
+    }
+
+    function pintarMiniaturas() {
+        const caja = $('efMiniaturas');
+        caja.replaceChildren();
+        caja.classList.toggle('d-none', fotos.length === 0);
+        fotos.forEach((f, i) => {
+            const item = document.createElement('div');
+            item.className = 'ef-mini';
+            const img = document.createElement('img');
+            img.src = f.url;
+            img.alt = `Parte ${i + 1} de la factura`;
+            const quitar = document.createElement('button');
+            quitar.type = 'button';
+            quitar.className = 'ef-mini-quitar';
+            quitar.setAttribute('aria-label', `Quitar la foto ${i + 1}`);
+            quitar.textContent = '×';
+            quitar.addEventListener('click', () => quitarFoto(i));
+            item.append(img, quitar);
+            caja.appendChild(item);
+        });
+        $('efArchivoTexto').textContent = fotos.length === 0 ? 'Tomar foto' : 'Agregar otra foto';
+        $('efGaleriaTexto').textContent = fotos.length === 0 ? 'Elegir de la galería' : 'Agregar de la galería';
+        const lleno = fotos.length >= MAX_FOTOS;
+        $('efArchivo').disabled = lleno;
+        $('efGaleria').disabled = lleno;
+        $('efLeer').disabled = trozos.length === 0;
+    }
+
+    /** Vuelve a preparar todo lo que se enviará: depende de cuántas fotos hay (cada una admite menos trozos si son varias). */
+    function prepararFotos() {
+        preparando = preparando.then(async () => {
+            $('efLeer').disabled = true;
+            mostrarError('efError', '');
             if (urlFoto) {
                 URL.revokeObjectURL(urlFoto);
+                urlFoto = null;
             }
-            urlFoto = URL.createObjectURL(archivo);
-            $('efPrevia').src = urlFoto;
-            $('efPrevia').classList.remove('d-none');
-            $('efArchivoTexto').textContent = 'Cambiar foto';
-            $('efLeer').disabled = false;
-        } catch (e) {
-            archivo = null;
-            mostrarError('efError', e.message);
+            if (fotos.length === 0) {
+                trozos = [];
+                archivo = null;
+                pintarMiniaturas();
+                return;
+            }
+            const bitmaps = [];
+            try {
+                for (const f of fotos) {
+                    bitmaps.push(await abrirBitmap(f.file));
+                }
+                const maxTrozos = Math.max(1, Math.floor(MAX_FOTOS / bitmaps.length));
+                const nuevos = [];
+                for (const b of bitmaps) {
+                    nuevos.push(...(await trocear(b, maxTrozos)));
+                }
+                trozos = nuevos;
+                archivo = await construirArchivo(bitmaps);
+                urlFoto = URL.createObjectURL(archivo);
+            } catch (e) {
+                trozos = [];
+                archivo = null;
+                mostrarError('efError', e.message);
+            } finally {
+                bitmaps.forEach(b => b.close?.());
+                pintarMiniaturas();
+            }
+        });
+        return preparando;
+    }
+
+    function agregarFotos(archivos) {
+        const lugar = MAX_FOTOS - fotos.length;
+        archivos.slice(0, Math.max(0, lugar)).forEach(file => fotos.push({ file, url: URL.createObjectURL(file) }));
+        pintarMiniaturas();
+        const lista = prepararFotos();
+        if (archivos.length > lugar) {
+            // Se muestra al terminar de preparar: al empezar, prepararFotos limpia los avisos anteriores.
+            lista.then(() => mostrarError('efError', `Una factura admite hasta ${MAX_FOTOS} fotos: se usaron las primeras.`));
         }
-    });
+    }
+
+    function quitarFoto(indice) {
+        const [quitada] = fotos.splice(indice, 1);
+        URL.revokeObjectURL(quitada.url);
+        pintarMiniaturas();
+        prepararFotos();
+    }
+
+    ['efArchivo', 'efGaleria'].forEach(id =>
+        $(id).addEventListener('change', () => {
+            const elegidas = Array.from($(id).files || []);
+            $(id).value = '';
+            if (elegidas.length > 0) {
+                agregarFotos(elegidas);
+            }
+        })
+    );
 
     // ------------------------------------------------------------------ leer
 
     $('efLeer').addEventListener('click', async () => {
-        if (!archivo) {
+        if (trozos.length === 0) {
             return;
         }
         mostrarError('efError', '');
@@ -145,7 +280,7 @@
         botones({});
         try {
             const datos = new FormData();
-            datos.append('imagen', archivo, 'factura.jpg');
+            trozos.forEach((blob, i) => datos.append('imagen', blob, `factura-${i + 1}.jpg`));
             const r = await GF.api('/proveedores/facturas/escanear', { method: 'POST', body: datos }, 'No se pudo leer la factura');
             pintarBorrador(r);
         } catch (e) {
