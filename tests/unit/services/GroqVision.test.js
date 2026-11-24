@@ -129,3 +129,47 @@ describe('lector de facturas (FACTURAS_GROQ)', () => {
         expect(facturasConfigurado({})).toBe(false);
     });
 });
+
+describe('GroqVision.leer con varias imágenes (factura larga)', () => {
+    const OTRA = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7, 8]);
+    const lector = () =>
+        new GroqVision({
+            apiKey: 'CLAVE',
+            model: 'm',
+            fetchImpl: jest.fn().mockResolvedValue(respuesta({ choices: [{ message: { content: '{}' } }] }))
+        });
+
+    it('manda todas las imágenes en el mismo mensaje y en el orden recibido', async () => {
+        const visor = lector();
+        await visor.leer({
+            imagenes: [
+                { imagen: IMAGEN, mime: 'image/jpeg' },
+                { imagen: OTRA, mime: 'image/png' }
+            ],
+            sistema: 'SIS',
+            instruccion: 'INS'
+        });
+        const contenido = JSON.parse(visor.fetchImpl.mock.calls[0][1].body).messages[1].content;
+        expect(contenido).toHaveLength(3);
+        expect(contenido[0]).toEqual({ type: 'text', text: 'INS' });
+        expect(contenido[1].image_url.url).toBe(`data:image/jpeg;base64,${IMAGEN.toString('base64')}`);
+        expect(contenido[2].image_url.url).toBe(`data:image/png;base64,${OTRA.toString('base64')}`);
+    });
+
+    it('rechaza sin llamar a la red: lista vacía, más de 5, o una imagen inválida', async () => {
+        const visor = lector();
+        const ok = { imagen: IMAGEN, mime: 'image/jpeg' };
+        const casos = [
+            [],
+            Array(6).fill(ok),
+            [ok, { imagen: Buffer.alloc(0), mime: 'image/jpeg' }],
+            [ok, { imagen: IMAGEN, mime: 'image/gif' }]
+        ];
+        for (const imagenes of casos) {
+            await expect(visor.leer({ imagenes, sistema: 'S', instruccion: 'I' })).rejects.toMatchObject({
+                codigo: 'respuesta_invalida'
+            });
+        }
+        expect(visor.fetchImpl).not.toHaveBeenCalled();
+    });
+});

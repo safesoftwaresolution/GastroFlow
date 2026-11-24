@@ -16,15 +16,21 @@ const limitarLecturaFactura = rateLimit({
     validate: { keyGeneratorIpFallback: false },
     message: { error: 'Ya leíste varias facturas seguidas. Intenta de nuevo en un rato.' }
 });
-const subirFotoFactura = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+// Una factura larga puede venir en hasta 4 partes (fotos o trozos de una foto muy larga).
+const subirFotoFactura = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 4 } });
 
 // multer devuelve su propio error si la foto es muy grande: se convierte en un 400 claro en vez de un 500.
 const recibirFotoFactura = (req, res, next) =>
-    subirFotoFactura.single('imagen')(req, res, err => {
+    subirFotoFactura.array('imagen', 4)(req, res, err => {
         if (!err) {
             return next();
         }
-        const mensaje = err.code === 'LIMIT_FILE_SIZE' ? 'La foto pesa más de 5 MB.' : 'No se pudo recibir la foto.';
+        const mensajes = {
+            LIMIT_FILE_SIZE: 'La foto pesa más de 5 MB.',
+            LIMIT_FILE_COUNT: 'Una factura admite hasta 4 fotos.',
+            LIMIT_UNEXPECTED_FILE: 'Una factura admite hasta 4 fotos.'
+        };
+        const mensaje = mensajes[err.code] || 'No se pudo recibir la foto.';
         return res.status(400).json({ error: mensaje, codigo: 'FACTURA_IMAGEN_INVALIDA' });
     });
 
