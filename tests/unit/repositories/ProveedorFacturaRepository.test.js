@@ -1,4 +1,4 @@
-jest.mock('../../../config/database', () => ({ query: jest.fn() }));
+jest.mock('../../../config/database', () => ({ query: jest.fn(), getConnection: jest.fn() }));
 
 const db = require('../../../config/database');
 const ProveedorFacturaRepository = require('../../../repositories/Tenant/ProveedorFacturaRepository');
@@ -99,5 +99,76 @@ describe('ProveedorFacturaRepository: SQL del archivo en R2', () => {
         expect(db.query.mock.calls[2][0]).toMatch(/tenant_id = \?/);
         expect(db.query.mock.calls[2][0]).toMatch(/archivo_key IS NOT NULL/);
         expect(db.query.mock.calls[2][1]).toEqual([3, 7]);
+    });
+});
+
+describe('ProveedorFacturaRepository.create con ítems: factura y detalle en una sola transacción', () => {
+    const DATOS = {
+        proveedor_id: 1,
+        numero_factura: 'FE-1',
+        fecha_emision: '2026-11-18',
+        monto_total: 33000,
+        archivo_nombre: 'f.jpg',
+        archivo_tipo: 'image/jpeg',
+        archivo_size: 10
+    };
+    const ITEMS = [
+        {
+            linea: 1,
+            descripcion: 'Arroz',
+            descripcion_clave: 'arroz',
+            cantidad: 10,
+            unidad: 'kg',
+            valor_unitario: 3300,
+            valor_total: 33000
+        }
+    ];
+    let conn;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        conn = {
+            beginTransaction: jest.fn(),
+            commit: jest.fn(),
+            rollback: jest.fn(),
+            release: jest.fn(),
+            query: jest
+                .fn()
+                .mockResolvedValueOnce([{ insertId: 55 }])
+                .mockResolvedValue([{}])
+        };
+        db.getConnection.mockResolvedValue(conn);
+    });
+
+    it('guarda la factura y sus ítems con la misma conexión y confirma', async () => {
+        const id = await ProveedorFacturaRepository.create(7, { ...DATOS, items: ITEMS });
+        expect(id).toBe(55);
+        expect(conn.beginTransaction).toHaveBeenCalled();
+        const [sqlItems, [valores]] = conn.query.mock.calls[1];
+        expect(sqlItems).toMatch(/INSERT INTO proveedor_factura_items/);
+        // tenant, factura (recién creada), proveedor, línea, descripción, clave, cantidad, unidad, unitario, total
+        expect(valores[0]).toEqual([7, 55, 1, 1, 'Arroz', 'arroz', 10, 'kg', 3300, 33000]);
+        expect(conn.commit).toHaveBeenCalled();
+        expect(conn.release).toHaveBeenCalled();
+        expect(db.query).not.toHaveBeenCalled();
+    });
+
+    it('si falla el detalle revierte todo: no queda la factura sin sus ítems', async () => {
+        conn.query = jest
+            .fn()
+            .mockResolvedValueOnce([{ insertId: 55 }])
+            .mockRejectedValueOnce(new Error('ER_DATA_TOO_LONG'));
+        await expect(ProveedorFacturaRepository.create(7, { ...DATOS, items: ITEMS })).rejects.toThrow(
+            'ER_DATA_TOO_LONG'
+        );
+        expect(conn.rollback).toHaveBeenCalled();
+        expect(conn.commit).not.toHaveBeenCalled();
+        expect(conn.release).toHaveBeenCalled();
+    });
+
+    it('sin ítems no abre transacción y se comporta como antes', async () => {
+        db.query.mockResolvedValue([{ insertId: 60 }]);
+        await expect(ProveedorFacturaRepository.create(7, { ...DATOS, items: [] })).resolves.toBe(60);
+        expect(db.getConnection).not.toHaveBeenCalled();
     });
 });

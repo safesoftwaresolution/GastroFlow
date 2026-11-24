@@ -1,6 +1,7 @@
 jest.mock('../../../config/database', () => ({ query: jest.fn() }));
 jest.mock('../../../repositories/Tenant/ProveedorFacturaRepository');
 jest.mock('../../../repositories/Tenant/ProveedorRepository');
+jest.mock('../../../repositories/Tenant/ProveedorFacturaItemRepository');
 jest.mock('../../../services/Tenant/FacturaArchivoStorage', () => ({
     configurado: true,
     subir: jest.fn(),
@@ -10,6 +11,7 @@ jest.mock('../../../services/Tenant/FacturaArchivoStorage', () => ({
 
 const ProveedorFacturaRepository = require('../../../repositories/Tenant/ProveedorFacturaRepository');
 const ProveedorRepository = require('../../../repositories/Tenant/ProveedorRepository');
+const ProveedorFacturaItemRepository = require('../../../repositories/Tenant/ProveedorFacturaItemRepository');
 const FacturaArchivoStorage = require('../../../services/Tenant/FacturaArchivoStorage');
 const ProveedorFacturaService = require('../../../services/Tenant/ProveedorFacturaService');
 
@@ -48,7 +50,7 @@ describe('ProveedorFacturaService.create', () => {
         FacturaArchivoStorage.configurado = false;
         await ProveedorFacturaService.create(7, DATOS);
         expect(FacturaArchivoStorage.subir).not.toHaveBeenCalled();
-        expect(ProveedorFacturaRepository.create).toHaveBeenCalledWith(7, DATOS);
+        expect(ProveedorFacturaRepository.create).toHaveBeenCalledWith(7, { ...DATOS, items: [] });
     });
 
     it('si la base falla después de subir, borra el archivo para no dejarlo huérfano y relanza el error', async () => {
@@ -134,5 +136,87 @@ describe('ProveedorFacturaService.delete', () => {
         ProveedorFacturaRepository.delete.mockResolvedValue({ affectedRows: 0 });
         await ProveedorFacturaService.delete(55, 8);
         expect(FacturaArchivoStorage.borrar).not.toHaveBeenCalled();
+    });
+});
+
+describe('ProveedorFacturaService: ítems de la factura (historial de compras)', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        FacturaArchivoStorage.configurado = false;
+        ProveedorRepository.findById.mockResolvedValue({ id: 1 });
+        ProveedorFacturaRepository.create.mockResolvedValue(55);
+    });
+
+    it('guarda los ítems limpios junto con la factura (JSON de un formulario incluido)', async () => {
+        const items = JSON.stringify([
+            { descripcion: '  Pescado   tilapia ', cantidad: '2,5', unidad: 'Kilos', valor_unitario: '12.000' },
+            { descripcion: '', cantidad: '', valor_unitario: '', valor_total: '' }
+        ]);
+        await ProveedorFacturaService.create(7, { ...DATOS, items });
+        const guardado = ProveedorFacturaRepository.create.mock.calls[0][1];
+        expect(guardado.items).toEqual([
+            {
+                linea: 1,
+                descripcion: 'Pescado tilapia',
+                descripcion_clave: 'pescadotilapia',
+                cantidad: 2.5,
+                unidad: 'kg',
+                valor_unitario: 12000,
+                valor_total: 30000
+            }
+        ]);
+    });
+
+    it('un ítem inválido rechaza la factura entera y no sube ni guarda nada', async () => {
+        FacturaArchivoStorage.configurado = true;
+        const items = [{ descripcion: 'Arroz', cantidad: '0', valor_unitario: '3000' }];
+        await expect(ProveedorFacturaService.create(7, { ...DATOS, items })).rejects.toMatchObject({
+            code: 'FACTURA_ITEM_INVALIDO'
+        });
+        expect(FacturaArchivoStorage.subir).not.toHaveBeenCalled();
+        expect(ProveedorFacturaRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('resumenItems agrupa por ítem y unidad, y compara el último precio con el anterior', async () => {
+        const fila = (fecha, valor, unidad = 'kg', clave = 'arroz') => ({
+            descripcion_clave: clave,
+            descripcion: 'Arroz',
+            unidad,
+            cantidad: 10,
+            valor_unitario: valor,
+            fecha
+        });
+        ProveedorFacturaItemRepository.findByProveedor.mockResolvedValue([
+            fila('2026-11-20', 3300),
+            fila('2026-11-10', 3000),
+            fila('2026-10-01', 3600),
+            fila('2026-11-15', 1500, 'lb')
+        ]);
+        const r = await ProveedorFacturaService.resumenItems(7, 1);
+        const kg = r.find(x => x.unidad === 'kg');
+        expect(r).toHaveLength(2);
+        expect(kg).toMatchObject({
+            compras: 3,
+            ultima_fecha: '2026-11-20',
+            ultimo_valor_unitario: 3300,
+            variacion_pct: 10,
+            minimo: 3000,
+            maximo: 3600,
+            promedio: 3300
+        });
+        expect(r.find(x => x.unidad === 'lb').variacion_pct).toBeNull();
+    });
+
+    it('historialItem devuelve solo las compras de ese ítem y unidad', async () => {
+        ProveedorFacturaItemRepository.findByProveedor.mockResolvedValue([
+            { descripcion_clave: 'arroz', unidad: 'kg', valor_unitario: 3300 },
+            { descripcion_clave: 'arroz', unidad: 'lb', valor_unitario: 1500 },
+            { descripcion_clave: 'frijol', unidad: 'kg', valor_unitario: 7000 }
+        ]);
+        const r = await ProveedorFacturaService.historialItem(7, 1, 'arroz', 'kg');
+        expect(r).toEqual([{ descripcion_clave: 'arroz', unidad: 'kg', valor_unitario: 3300 }]);
+        await expect(ProveedorFacturaService.historialItem(7, 1, '  ')).rejects.toMatchObject({
+            code: 'FACTURA_ITEM_SIN_CLAVE'
+        });
     });
 });

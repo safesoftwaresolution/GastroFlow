@@ -95,6 +95,11 @@ router.post(
     ProveedoresController.storeFactura
 );
 
+// Lo comprado a un proveedor (historial de precios) y el detalle de una factura
+router.get('/:id/items', requirePermission('proveedores.facturas'), ProveedoresController.resumenItems);
+router.get('/:id/items/historial', requirePermission('proveedores.facturas'), ProveedoresController.historialItem);
+router.get('/facturas/:facturaId/items', requirePermission('proveedores.facturas'), ProveedoresController.itemsFactura);
+
 // Ver/Descargar factura
 router.get('/facturas/:facturaId/ver', requirePermission('proveedores.facturas'), ProveedoresController.showFactura);
 

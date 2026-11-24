@@ -409,3 +409,64 @@ describe('FacturaScanService.confirmar', () => {
         expect(ProveedorFacturaService.create).not.toHaveBeenCalled();
     });
 });
+
+describe('FacturaScanService: ítems de la factura', () => {
+    const LINEAS = [
+        {
+            descripcion: ' Pescado   tilapia ',
+            cantidad: '2,5',
+            unidad: 'Kilos',
+            valor_unitario: 12000,
+            valor_total: 30000
+        },
+        { descripcion: 'Aceite', cantidad: 3, unidad: null, valor_unitario: null, valor_total: '59.000' },
+        { descripcion: 'x', cantidad: 1, valor_unitario: 5, valor_total: 5 },
+        { descripcion: '', cantidad: 1, valor_unitario: 5, valor_total: 5 }
+    ];
+
+    it('el borrador trae las líneas limpias, con null en lo que no se pudo leer, y descarta las que no tienen nombre', () => {
+        const d = normalizarBorrador({ ...LECTURA, items: LINEAS }, HOY);
+        expect(d.items).toEqual([
+            { descripcion: 'Pescado tilapia', cantidad: 2.5, unidad: 'kg', valor_unitario: 12000, valor_total: 30000 },
+            { descripcion: 'Aceite', cantidad: 3, unidad: null, valor_unitario: null, valor_total: 59000 }
+        ]);
+    });
+
+    it('sin líneas en la lectura el borrador trae una lista vacía (no falla)', () => {
+        expect(normalizarBorrador(LECTURA, HOY).items).toEqual([]);
+        expect(normalizarBorrador({ ...LECTURA, items: 'no es lista' }, HOY).items).toEqual([]);
+    });
+
+    it('avisa si la suma de las líneas no coincide con el total, y no avisa si cuadra', () => {
+        const noCuadra = normalizarBorrador({ ...LECTURA, items: LINEAS }, HOY);
+        expect(noCuadra.alertas.some(a => a.campo === 'items')).toBe(true);
+
+        const cuadra = normalizarBorrador(
+            { ...LECTURA, items: [{ descripcion: 'Todo', cantidad: 1, valor_unitario: 119000, valor_total: 119000 }] },
+            HOY
+        );
+        expect(cuadra.alertas.some(a => a.campo === 'items')).toBe(false);
+    });
+
+    it('el prompt pide las líneas de lo comprado sin las filas de subtotal, IVA o total', async () => {
+        ProveedorRepository.findAll.mockResolvedValue(PROVEEDORES);
+        const lector = lectorQueDevuelve(LECTURA);
+        await FacturaScanService.analizar(7, JPEG, { lector, hoy: HOY });
+        const { sistema } = lector.leer.mock.calls[0][0];
+        expect(sistema).toMatch(/"items":\[/);
+        expect(sistema).toMatch(/No incluyas filas de subtotal, IVA, descuento ni total/);
+    });
+
+    it('al confirmar pasa los ítems revisados al servicio de facturas', async () => {
+        ProveedorRepository.findById.mockResolvedValue(PROVEEDORES[0]);
+        ProveedorRepository.findAll.mockResolvedValue(PROVEEDORES);
+        ProveedorFacturaRepository.buscarDuplicada.mockResolvedValue(null);
+        ProveedorFacturaService.create.mockResolvedValue(77);
+        const items = JSON.stringify([{ descripcion: 'Arroz', cantidad: 10, unidad: 'kg', valor_unitario: 3300 }]);
+        await FacturaScanService.confirmar(7, {
+            archivo: JPEG,
+            campos: { proveedor_id: '1', fecha_emision: '2026-11-18', monto_total: '33000', items }
+        });
+        expect(ProveedorFacturaService.create).toHaveBeenCalledWith(7, expect.objectContaining({ items }));
+    });
+});

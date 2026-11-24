@@ -2,7 +2,7 @@ const ProveedorService = require('../../../../services/Tenant/ProveedorService')
 const { exigirMimeReal, detectarMimeReal, nombreSeguro } = require('../../../../utils/validadorArchivos');
 const ProveedorFacturaService = require('../../../../services/Tenant/ProveedorFacturaService');
 const FacturaArchivoStorage = require('../../../../services/Tenant/FacturaArchivoStorage');
-const { AppError } = require('../../../../utils/errors');
+const { AppError, responderError } = require('../../../../utils/errors');
 const ProveedorReporteRepository = require('../../../../repositories/Tenant/ProveedorReporteRepository');
 
 class ProveedoresController {
@@ -112,13 +112,55 @@ class ProveedoresController {
                 archivo_contenido: req.file.buffer,
                 archivo_tipo: tipoReal.mime,
                 archivo_size: req.file.size,
-                notas: req.body.notas
+                notas: req.body.notas,
+                items: req.body.items
             };
 
             const id = await ProveedorFacturaService.create(tenantId, data);
             res.status(201).json({ id, message: 'Factura cargada correctamente' });
         } catch (error) {
             res.status(400).json({ error: error.message });
+        }
+    }
+
+    // GET /proveedores/:id/items  -> lo comprado al proveedor, agrupado por ítem, con última compra y variación
+    static async resumenItems(req, res) {
+        try {
+            const resumen = await ProveedorFacturaService.resumenItems(
+                req.tenant?.id,
+                Number.parseInt(req.params.id, 10)
+            );
+            res.json(resumen);
+        } catch (error) {
+            responderError(res, error, 'No se pudo cargar el historial de compras');
+        }
+    }
+
+    // GET /proveedores/:id/items/historial?clave=...&unidad=...  -> todas las compras de un ítem
+    static async historialItem(req, res) {
+        try {
+            const compras = await ProveedorFacturaService.historialItem(
+                req.tenant?.id,
+                Number.parseInt(req.params.id, 10),
+                req.query.clave,
+                req.query.unidad
+            );
+            res.json(compras);
+        } catch (error) {
+            responderError(res, error, 'No se pudo cargar el historial del ítem');
+        }
+    }
+
+    // GET /proveedores/facturas/:facturaId/items  -> detalle de una factura
+    static async itemsFactura(req, res) {
+        try {
+            const items = await ProveedorFacturaService.itemsDeFactura(
+                Number.parseInt(req.params.facturaId, 10),
+                req.tenant?.id
+            );
+            res.json(items);
+        } catch (error) {
+            responderError(res, error, 'No se pudo cargar el detalle de la factura');
         }
     }
 

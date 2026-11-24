@@ -29,6 +29,31 @@ el escaneo se comprueba antes de crear la factura. El botón de pagar de Proveed
 - **Proveedor:** se reconoce por NIT (tolera el dígito de verificación) o por nombre igual. Si no existe se ofrece crearlo ya
   rellenado; si el «nuevo» coincide con uno existente se reutiliza, no se duplica. Solo se ofrecen proveedores activos.
 
+### Detalle de lo comprado (ítems) e historial de precios
+
+Cada factura (escaneada o cargada a mano desde Proveedores) puede llevar el detalle de lo comprado: **descripción,
+cantidad, unidad, valor unitario y valor total**. Es una tabla hija, `proveedor_factura_items` (migración 141, FK a
+`proveedor_facturas` con `ON DELETE CASCADE`), y es **solo historial de compras**: no se enlaza con insumos ni con
+productos y **no mueve el inventario** ni la contabilidad (Finanzas sigue contando cada factura por su total, así que los
+ítems no duplican ningún gasto). Las facturas anteriores a la migración quedan sin ítems.
+
+- **Reconocer el mismo ítem entre facturas:** `descripcion_clave` es la descripción sin tildes, mayúsculas ni signos
+  (`utils/lecturaImagen.claveNombre`; el front usa la misma regla en `ItemsFactura.clave`). «Fríjol Cargamanto» y
+  «frijol cargamanto!» son el mismo ítem. Límite conocido: «Tilapia» y «Pescado tilapia» no empatan (una opción de unir
+  nombres sería el siguiente paso).
+- **Solo se compara en la misma unidad** (`kg` con `kg`, `lb` con `lb`): la unidad se normaliza (`Kilos` → `kg`).
+- **Validación** (`utils/itemsFactura.js`, estricta en el servidor): hasta 300 ítems; descripción, cantidad > 0 y al menos
+  un valor; si falta el total se calcula (cantidad × unitario) y si falta el unitario también. Las filas totalmente vacías
+  se descartan; una inválida rechaza la factura entera con «Ítem N: …» (`FACTURA_ITEM_INVALIDO`) **antes** de subir el
+  archivo a R2. La factura y sus ítems se guardan en **una sola transacción** (`ProveedorFacturaRepository.create`).
+- **Escaneo:** la IA propone las líneas (`items` en el JSON); lo que no se lee queda en blanco para completarlo, y se avisa
+  si la suma no cuadra con el total. La pantalla de revisión es una tabla editable (`public/js/core/items-factura.js`) que
+  muestra, por línea, la última compra al proveedor y cuánto cambió (▲/▼ %).
+- **Historial por proveedor:** `GET /proveedores/:id/items` (agrupado por ítem y unidad: última compra, variación frente
+  a la anterior, mínimo, máximo y promedio), `GET /proveedores/:id/items/historial?clave=&unidad=` (todas las compras de un
+  ítem) y `GET /proveedores/facturas/:id/items` (detalle de una factura). En Proveedores → Facturas hay un panel «Precios
+  de lo comprado» con buscador, tendencia y el detalle de cada factura.
+
 ## 3. Duplicados
 
 Antes de guardar (y de nuevo en el servidor al confirmar): con número, mismo proveedor y mismo número (sin espacios ni
@@ -125,6 +150,10 @@ la prueba usó `--limite=1` y migró una factura real de la base de desarrollo (
   las facturas subidas a mano desde Proveedores), migración `database/migrations/139_proveedor_facturas_r2.sql` y
   `scripts/migrar-facturas-a-r2.js`.
 - Duplicados: `ProveedorFacturaRepository.buscarDuplicada`.
+- Ítems: `utils/itemsFactura.js` (validación), `repositories/Tenant/ProveedorFacturaItemRepository.js`,
+  `public/js/core/items-factura.js` y `public/css/modulos/items_factura.css` (tabla editable), migración
+  `database/migrations/141_proveedor_factura_items.sql`; pruebas en `tests/unit/utils/itemsFactura.test.js` y en los tests
+  de `ProveedorFacturaService`, `FacturaScanService` y `ProveedorFacturaRepository`.
 - Vista y front: `views/finanzas/_modal_escanear_factura.ejs`, `public/js/modulos/escanear_factura.js`,
   `public/css/modulos/escanear_factura.css`.
 - Pruebas: `tests/unit/services/FacturaScanService.test.js`, `tests/unit/services/GroqVision.test.js`,
@@ -137,5 +166,5 @@ la prueba usó `--limite=1` y migró una factura real de la base de desarrollo (
 
 ## 9. Pendiente
 
-Recibos sin proveedor como gasto manual de caja, PDF (hoy solo foto), líneas de detalle para alimentar inventario/compras,
+Recibos sin proveedor como gasto manual de caja, PDF (hoy solo foto), varias fotos para una factura muy larga, unir nombres de ítems equivalentes,
 índice único contra duplicados concurrentes y avisar al contador de las facturas con IVA.

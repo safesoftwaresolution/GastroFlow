@@ -1,5 +1,6 @@
 <%- include('../partials/layout/head', { titulo: 'Gestión de Proveedores - ' + tenant.nombre }) %>
     <link rel="stylesheet" href="/css/modulos/proveedores.css?v=<%= assetV %>">
+    <link rel="stylesheet" href="/css/modulos/items_factura.css?v=<%= assetV %>">
 </head>
 
 <body class="bg-light">
@@ -30,6 +31,7 @@
                 <%- include('_modal_historial') %>
 
                     <%- include('../partials/layout/scripts', { jquery: true, swal: true }) %>
+                    <script src="/js/core/items-factura.js?v=<%= assetV %>"></script>
                     <script src="/js/modulos/proveedores/proveedores_core.js?v=<%= assetV %>"></script>
                     <script src="/js/modulos/proveedores/proveedores_ui.js?v=<%= assetV %>"></script>
 </body>
