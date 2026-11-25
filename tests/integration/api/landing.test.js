@@ -15,7 +15,9 @@ describe('Landing & Legal Routes Integration', () => {
             expect(res.status).toBe(200);
             expect(res.headers['content-type']).toMatch(/text\/html/);
             expect(res.text).toContain('GastroFlow');
-            expect(res.text).toContain('--color-primary');
+            expect(res.text).toContain('id="demo"');
+            expect(res.text).toContain('href="/auth/registro"');
+            expect(res.text).toContain('href="/legal/privacidad"');
         });
     });
 
