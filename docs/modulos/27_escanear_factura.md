@@ -29,6 +29,23 @@ el escaneo se comprueba antes de crear la factura. El botón de pagar de Proveed
 - **Proveedor:** se reconoce por NIT (tolera el dígito de verificación) o por nombre igual. Si no existe se ofrece crearlo ya
   rellenado; si el «nuevo» coincide con uno existente se reutiliza, no se duplica. Solo se ofrecen proveedores activos.
 
+### Facturas largas (varias fotos y fotos muy altas)
+
+Un tiquete angosto de metro y medio, reducido a 2000 px de alto, quedaba con letra ilegible. Ahora:
+
+- **Hasta 4 fotos por factura** («Tomar foto» y «Elegir de la galería», que admite varias). Se envían juntas en una sola
+  lectura (`POST /proveedores/facturas/escanear`, campo `imagen` repetido) y el modelo las trata como partes de la misma
+  factura, de arriba hacia abajo, sin repetir las líneas que caen en el borde (`FacturaScanService.analizar` acepta un
+  `Buffer` o una lista de ellos; `GroqVision.leer` acepta `imagenes: [{imagen, mime}]`, hasta 5).
+- **Una foto muy alta se corta en el navegador** en trozos de hasta 2000 px de alto que conservan el ancho (hasta 1600 px)
+  y se solapan 160 px (`public/js/core/cortar-factura.js`, la geometría se prueba sin navegador). Los trozos totales nunca
+  pasan de 4: si hay varias fotos, cada una admite menos trozos y, si aun así no caben, se reduce lo justo.
+- **Respaldo:** lo que se guarda como archivo de la factura es UNA sola imagen con todas las fotos una debajo de otra
+  (ancho de hasta 1200 px, tope de 2 MB), no los trozos.
+- **Límites en el servidor:** 4 fotos, 5 MB cada una y 12 MB en total (`FACTURA_DEMASIADAS_FOTOS`, `FACTURA_IMAGEN_GRANDE`).
+- Prueba con la IA real: un tiquete sintético de 900×4400 px con 110 líneas pequeñas, cortado en 3 trozos, se leyó completo
+  (110 ítems, total correcto y ninguna línea repetida en los solapes).
+
 ### Detalle de lo comprado (ítems) e historial de precios
 
 Cada factura (escaneada o cargada a mano desde Proveedores) puede llevar el detalle de lo comprado: **descripción,
@@ -154,7 +171,7 @@ la prueba usó `--limite=1` y migró una factura real de la base de desarrollo (
   `public/js/core/items-factura.js` y `public/css/modulos/items_factura.css` (tabla editable), migración
   `database/migrations/141_proveedor_factura_items.sql`; pruebas en `tests/unit/utils/itemsFactura.test.js` y en los tests
   de `ProveedorFacturaService`, `FacturaScanService` y `ProveedorFacturaRepository`.
-- Vista y front: `views/finanzas/_modal_escanear_factura.ejs`, `public/js/modulos/escanear_factura.js`,
+- Vista y front: `views/finanzas/_modal_escanear_factura.ejs`, `public/js/modulos/escanear_factura.js`, `public/js/core/cortar-factura.js`,
   `public/css/modulos/escanear_factura.css`.
 - Pruebas: `tests/unit/services/FacturaScanService.test.js`, `tests/unit/services/GroqVision.test.js`,
   `tests/unit/services/FacturaArchivoStorage.test.js`, `FacturaArchivoStorageLimpieza.test.js`, `ProveedorFacturaService.test.js`,
@@ -166,5 +183,5 @@ la prueba usó `--limite=1` y migró una factura real de la base de desarrollo (
 
 ## 9. Pendiente
 
-Recibos sin proveedor como gasto manual de caja, PDF (hoy solo foto), varias fotos para una factura muy larga, unir nombres de ítems equivalentes,
+Recibos sin proveedor como gasto manual de caja, PDF (hoy solo foto), unir nombres de ítems equivalentes,
 índice único contra duplicados concurrentes y avisar al contador de las facturas con IVA.

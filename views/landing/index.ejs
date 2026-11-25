@@ -67,254 +67,259 @@
   <!-- Analytics -->
   <%- include('../partials/_analytics') %>
 
-  <!-- Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-  <style>
-    :root {
-      --color-primary: <%= settings.color_primary || '#ff5a36' %>;
-      --color-primary-hover: <%= settings.color_primary_hover || '#e8431f' %>;
-      --color-background: #0e1b2c;
-      --color-text: <%= settings.color_text || '#fff4e8' %>;
-      --color-accent: <%= settings.color_accent || '#ff5a36' %>;
-    }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/core/landing.css?v=<%= assetV %>">
   <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-  <% const wa = 'https://wa.me/' + settings.whatsapp_number + '?text=' + encodeURIComponent(settings.whatsapp_message); %>
-  <% const waPlan = (txt) => 'https://wa.me/' + settings.whatsapp_number + '?text=' + encodeURIComponent(txt); %>
-  <% const lista = (txt) => (txt || '').split('\n').filter(f => f.trim()); %>
   <%
-    const titulo = settings.hero_title || 'Deja de adivinar. Empieza a controlar tu margen.';
-    const resaltado = settings.hero_highlight || '';
-    const idx = resaltado ? titulo.indexOf(resaltado) : -1;
+    const waNumero = settings.whatsapp_number || '573173994234';
+    const waLink = (txt) => 'https://wa.me/' + waNumero + '?text=' + encodeURIComponent(txt);
+    const wa = waLink(settings.whatsapp_message || 'Hola, me gustaría agendar una demo de GastroFlow');
+    const lista = (txt) => (txt || '').split('\n').filter(f => f.trim());
   %>
+  <a class="skip-link" href="#demo">Saltar al contenido</a>
+  <div class="grain" aria-hidden="true"></div>
+  <canvas id="trail" aria-hidden="true"></canvas>
 
-  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <!-- Cloche symbol (brand isotype geometry: knob, dome, glint, plate) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="cloche" viewBox="0 0 96 96">
+        <circle class="c-lid" cx="48" cy="21" r="6.5"/>
+        <rect class="c-lid" x="45" y="25" width="6" height="7" rx="1"/>
+        <path class="c-lid" d="M12 64 A36 36 0 0 1 84 64 Z"/>
+        <path class="c-brillo" d="M27 57 A22 22 0 0 1 39 38"/>
+        <rect class="c-plate" x="6" y="68" width="84" height="9" rx="4.5"/>
+      </symbol>
+    </defs>
+  </svg>
 
-  <header class="nav">
+  <header class="nav" id="nav">
     <nav class="wrap nav__in" aria-label="Principal">
-      <a class="brand" href="#top"><span class="brand__mark"><img src="/brand/isotipo/isotipo-oscuro.svg" alt="" width="34" height="34"></span><span class="brand__txt">GastroFlow</span></a>
+      <a class="logo" href="#top" aria-label="GastroFlow, inicio"><svg class="cloche-svg" aria-hidden="true"><use href="#cloche"/></svg>GASTROFLOW</a>
       <div class="nav__links">
-        <a id="lnk-nav-producto" class="nav__link" href="#producto">Producto</a>
-        <a id="lnk-nav-funciones" class="nav__link" href="#funciones">Funciones</a>
-        <a id="lnk-nav-empezar" class="nav__link" href="#empezar">Cómo empezar</a>
-        <a id="lnk-nav-precios" class="nav__link" href="#precios">Planes</a>
+        <a id="lnk-nav-producto" href="#demo">Demo en vivo</a>
+        <a id="lnk-nav-chef" href="#chef">Asistente</a>
+        <a id="lnk-nav-funciones" href="#funciones">Funciones</a>
+        <a id="lnk-nav-precios" href="#precios">Planes</a>
       </div>
       <div class="nav__cta">
-        <a id="lnk-nav-login" class="btn btn--ghost btn--sm" href="/auth/login">Iniciar sesión</a>
-        <a id="lnk-nav-registro" class="btn btn--primary btn--sm" href="/auth/registro">Crear cuenta<span class="nav__gratis"> gratis</span></a>
+        <a id="lnk-nav-login" class="btn btn-ghost btn-sm" href="/auth/login">Iniciar sesión</a>
+        <a id="lnk-nav-registro" class="btn btn-coral btn-sm" href="/auth/registro">Crear cuenta<span class="nav__gratis"> gratis</span></a>
       </div>
     </nav>
-    <div class="progress" aria-hidden="true"><i id="progreso"></i></div>
   </header>
 
   <main id="top">
-    <span id="contenido"></span>
-
-    <!-- HERO -->
-    <section class="hero wrap">
-      <div class="hero__grid">
-        <div>
-          <span class="pill rise" style="--d:0"><span class="pill__dot" aria-hidden="true"></span>Software para restaurantes en Colombia</span>
-          <h1 class="hero__title rise" style="--d:1">
-            <% if (idx >= 0) { %><%= titulo.slice(0, idx) %><em><%= resaltado %></em><%= titulo.slice(idx + resaltado.length) %><% } else { %><%= titulo %><% } %>
-          </h1>
-          <p class="hero__sub rise" style="--d:2"><%= settings.hero_subtitle %></p>
-          <div class="hero__cta rise" style="--d:3">
-            <a id="btn-hero-registro" class="btn btn--primary" href="/auth/registro">Crear cuenta gratis <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-            <a id="btn-hero-demo" class="btn btn--ghost" href="<%= wa %>" target="_blank" rel="noopener noreferrer"><i class="bi bi-whatsapp" aria-hidden="true"></i>Hablar por WhatsApp</a>
-          </div>
-          <p class="hero__note rise" style="--d:4"><i class="bi bi-check2-circle" aria-hidden="true"></i>Se crea en un minuto. Sin instalar nada: funciona desde el navegador.</p>
+    <!-- HERO: scrolling lifts the cloche and reveals the live dashboard -->
+    <section class="hero" id="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="hero-copy hero-copy-1">
+        <div class="eyebrow">Software para restaurantes en Colombia</div>
+        <h1>Deja de adivinar.<br>Empieza a <span class="hl">controlar tu margen.</span></h1>
+        <p>Mesas, cocina, inventario, caja y facturación electrónica conectados en tiempo real.</p>
+        <div class="hero-cta">
+          <a id="btn-hero-registro" class="btn btn-coral" href="/auth/registro">Crear cuenta gratis →</a>
+          <a id="btn-hero-demo" class="btn btn-ghost" href="<%= wa %>" target="_blank" rel="noopener noreferrer">Hablar por WhatsApp</a>
         </div>
+      </div>
+      <div class="hero-copy hero-copy-2" aria-hidden="true">
+        <div class="eyebrow">Levanta la campana</div>
+        <h2>Todo tu restaurante,<br>en <span class="hl">una sola pantalla.</span></h2>
+      </div>
 
-        <div class="mock reveal" role="img" aria-label="Ilustración de ejemplo: pantalla de cocina con tres pedidos y la ficha de costo de una hamburguesa con 62% de margen">
-          <div class="mock__panel" aria-hidden="true">
-            <div class="mock__bar">Pantalla de cocina <span>3 pedidos activos</span></div>
-            <div class="tickets" id="kds">
-              <div class="tw"><div class="tw__in"><div class="ticket">
-                <div class="ticket__mesa">4</div>
-                <div><div class="ticket__name">Mesa 4</div><div class="ticket__items">2 × Hamburguesa clásica · 1 × Limonada</div></div>
-                <span class="chip chip--ok">02:10</span>
-              </div></div></div>
-              <div class="tw"><div class="tw__in"><div class="ticket ticket--late">
-                <div class="ticket__mesa">7</div>
-                <div><div class="ticket__name">Mesa 7</div><div class="ticket__items">1 × Bandeja paisa · 2 × Jugo natural</div></div>
-                <span class="chip chip--warn">14:35</span>
-              </div></div></div>
-              <div class="tw"><div class="tw__in"><div class="ticket">
-                <div class="ticket__mesa">2</div>
-                <div><div class="ticket__name">Domicilio</div><div class="ticket__items">3 × Perro caliente</div></div>
-                <span class="chip chip--ok">05:48</span>
-              </div></div></div>
+      <div class="dash" id="dash" aria-hidden="true">
+        <div class="dash-top"><b></b><b></b><b></b>&nbsp; Panel · Hoy<span class="live">En vivo</span></div>
+        <div class="kpis">
+          <div class="kpi"><small>Ventas de hoy</small><strong data-k="ventas">$ 0</strong></div>
+          <div class="kpi"><small>Pedidos</small><strong data-k="pedidos">0</strong></div>
+          <div class="kpi"><small>Margen real</small><strong class="coral" data-k="margen">0%</strong></div>
+          <div class="kpi"><small>Mesas ocupadas</small><strong data-k="mesas">0/18</strong></div>
+        </div>
+        <div class="dash-body">
+          <div class="panel">
+            <h4>Ventas por hora</h4>
+            <svg class="spark" viewBox="0 0 400 120" preserveAspectRatio="none">
+              <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff5a36" stop-opacity=".35"/><stop offset="1" stop-color="#ff5a36" stop-opacity="0"/></linearGradient></defs>
+              <path id="sparkArea" fill="url(#ga)" opacity="0"/>
+              <path id="sparkLine" fill="none" stroke="#ff5a36" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="panel">
+            <h4>Últimos pedidos</h4>
+            <ul class="feed" id="feed"></ul>
+          </div>
+        </div>
+        <span class="ejemplo">Datos de ejemplo</span>
+      </div>
+
+      <div class="cloche-wrap" id="clocheWrap" aria-hidden="true">
+        <svg class="steam" viewBox="0 0 120 80">
+          <path d="M30 78 C20 60 40 50 30 30 C22 15 34 8 30 0"/>
+          <path d="M60 78 C50 60 70 50 60 30 C52 15 64 8 60 0"/>
+          <path d="M90 78 C80 60 100 50 90 30 C82 15 94 8 90 0"/>
+        </svg>
+        <svg class="cloche-svg" viewBox="0 0 96 96">
+          <g id="lid"><g id="lidIdle">
+            <circle class="c-lid" cx="48" cy="21" r="6.5"/>
+            <rect class="c-lid" x="45" y="25" width="6" height="7" rx="1"/>
+            <path class="c-lid" d="M12 64 A36 36 0 0 1 84 64 Z"/>
+            <path class="c-brillo" d="M27 57 A22 22 0 0 1 39 38"/>
+          </g></g>
+          <rect id="plate" class="c-plate" x="6" y="68" width="84" height="9" rx="4.5"/>
+        </svg>
+      </div>
+      <div class="scroll-hint" id="scrollHint" aria-hidden="true">Desliza<i></i></div>
+    </section>
+
+    <!-- LIVE DEMO: one order travels through the whole restaurant -->
+    <section class="block" id="demo">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <div class="eyebrow">Demo en vivo</div>
+          <h2>Mira un pedido recorrer<br>todo tu restaurante.</h2>
+          <p>Del celular del cliente a la cocina, a la caja y al inventario. Sin papeles, sin gritos, sin Excel.</p>
+        </div>
+        <div class="demo-bar">
+          <div class="demo-caption" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="caption">Un pedido entra desde el menú QR de la mesa.</span></div>
+          <button class="btn btn-ghost btn-sm" id="demoToggle" type="button">Pausar</button>
+        </div>
+        <div class="demo-stage" id="stage" aria-hidden="true">
+          <div class="station" data-st="qr">
+            <header><em>01</em> Menú QR · <span id="mesaLbl">Mesa 4</span></header>
+            <div class="phone">
+              <div class="ph-head">La Fonda <span>Menú</span></div>
+              <div id="menu"></div>
+              <div class="cart"><span id="cartN">0 productos</span><b id="cartT">$ 0</b></div>
+              <div class="send" id="sendBtn">Enviar pedido</div>
             </div>
           </div>
-          <div class="margin-card" id="margen" aria-hidden="true">
-            <div class="margin-card__t">Ficha técnica</div>
-            <div class="margin-card__n">Hamburguesa clásica</div>
-            <div class="margin-card__row"><span>Costo de receta</span><b id="m-costo">$ 8.420</b></div>
-            <div class="margin-card__row"><span>Precio de venta</span><b>$ 22.000</b></div>
-            <div class="bar" id="m-barra"><i id="m-barra-i"></i></div>
-            <div class="margin-card__alert"><i class="bi bi-arrow-up-right" aria-hidden="true"></i>Proveedor subió la carne: costo recalculado</div>
-            <div class="margin-card__pct"><strong id="m-pct">62%</strong><span>margen</span></div>
+          <div class="station" data-st="kds">
+            <header><em>02</em> Cocina · KDS</header>
+            <div class="kds-list" id="kds"></div>
           </div>
-          <span class="mock__tag">Ejemplo ilustrativo con datos de muestra.</span>
+          <div class="station" data-st="caja">
+            <header><em>03</em> Caja</header>
+            <div class="invoice" id="invoice"><div class="inv-empty">Esperando cuenta…</div></div>
+          </div>
+          <div class="station" data-st="inv">
+            <header><em>04</em> Inventario</header>
+            <div class="stock" id="stock"></div>
+            <div class="alert" id="alert"></div>
+          </div>
+        </div>
+        <div class="demo-foot">
+          <div><small>Ventas del día</small><strong id="ventasDia">$ 0</strong></div>
+          <div><small>Pedidos atendidos</small><strong id="pedidosDia">0</strong></div>
+        </div>
+        <p class="ejemplo-nota">Demostración animada con datos de ejemplo.</p>
+      </div>
+    </section>
+
+    <!-- CHEF: virtual assistant -->
+    <section class="block" id="chef">
+      <div class="wrap chef">
+        <div class="chef-copy reveal">
+          <div class="eyebrow">Asistente virtual <span class="addon">ADD-ON</span></div>
+          <h2>Pregúntale a tu restaurante.<br><span class="hl">Te responde.</span></h2>
+          <p>Chef entiende lo que le dices, por voz o por texto, y trabaja con los datos reales de tu negocio. Ponle el nombre que quieras.</p>
+          <div class="chips">
+            <span class="chip" data-c="ventas">Ventas de hoy y por periodo</span>
+            <span class="chip" data-c="mesas">Mesas libres y ocupadas</span>
+            <span class="chip" data-c="pedido">Agregar o cancelar productos</span>
+            <span class="chip" data-c="menu">Consultar el menú</span>
+            <span class="chip" data-c="finanzas">Finanzas y proveedores</span>
+            <span class="chip" data-c="voz">Dictado por voz</span>
+          </div>
+          <div class="promise"><span aria-hidden="true">🛡️</span><span><b>Nunca cambia nada sin tu confirmación.</b> Solo hace lo que tu usuario tiene permiso de hacer.</span></div>
+        </div>
+        <div class="chat reveal" aria-hidden="true">
+          <div class="chat-h">
+            <div class="av"><svg class="cloche-svg" viewBox="0 0 96 96"><use href="#cloche"/></svg></div>
+            <div><b>Chef</b><small>● En línea</small></div>
+          </div>
+          <div class="chat-body" id="chatBody"></div>
+          <div class="chat-in" id="chatIn">
+            <div class="field" id="chatField">Escribe o mantén el micrófono…</div>
+            <div class="wave" id="wave"></div>
+            <div class="micbtn" id="micBtn"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- CAPACIDADES -->
-    <div class="wrap">
-      <div class="strip">
-        <div class="strip__track">
-          <% [false, true].forEach(copia => { %>
-          <ul class="strip__in"<%- copia ? ' aria-hidden="true"' : '' %>>
-            <li class="strip__item"><i class="bi bi-receipt" aria-hidden="true"></i>Facturación electrónica</li>
-            <li class="strip__item"><i class="bi bi-qr-code" aria-hidden="true"></i>Menú QR para tus mesas</li>
-            <li class="strip__item"><i class="bi bi-display" aria-hidden="true"></i>Cocina en tiempo real</li>
-            <li class="strip__item"><i class="bi bi-boxes" aria-hidden="true"></i>Inventario y recetas</li>
-            <li class="strip__item"><i class="bi bi-phone" aria-hidden="true"></i>Celular, tablet y PC</li>
-            <li class="strip__item"><i class="bi bi-cash-coin" aria-hidden="true"></i>Caja y arqueos</li>
-          </ul>
+    <div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee"></div></div>
+
+    <!-- REAL PRODUCT SCREENSHOTS -->
+    <section class="block" id="producto">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <div class="eyebrow">El sistema por dentro</div>
+          <h2>Así se ve GastroFlow operando.</h2>
+          <p>Capturas reales del sistema: tus mesas y tu caja en una sola pantalla.</p>
+        </div>
+        <div class="shots">
+          <figure class="shot reveal">
+            <div class="shot__bar"><b></b><b></b><b></b> gastroflow / mesas <span>en vivo</span></div>
+            <img src="/assets/landing-mesas.png" width="2160" height="1140" loading="lazy" alt="Pantalla de mesas de GastroFlow: una mesa activa y varias libres, con el botón para abrir comanda">
+            <figcaption><small>Salón</small>Mesas libres y ocupadas de un vistazo. Abre la comanda y envíala a cocina sin salir de la pantalla.</figcaption>
+          </figure>
+          <figure class="shot reveal">
+            <div class="shot__bar"><b></b><b></b><b></b> gastroflow / caja <span>turno abierto</span></div>
+            <img src="/assets/landing-caja.png" width="2160" height="1140" loading="lazy" alt="Control de caja de GastroFlow: ventas, gastos y cuánto debe haber en la caja">
+            <figcaption><small>Caja</small>Cuánto debe haber en caja, en efectivo y en transferencias, y el cierre de turno sin hacer cuentas a mano.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section class="block" id="funciones">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <div class="eyebrow">Funciones</div>
+          <h2>Todo lo que pasa en tu cocina,<br>bajo control.</h2>
+        </div>
+        <%
+          const funciones = [
+            ['<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M6 12v8M18 12v8"/>', 'Mesas y pedidos', 'Plano del salón en vivo: qué mesa pidió, cuál espera y cuál ya pagó.'],
+            ['<path d="M4 15h16M6 15a6 6 0 0 1 12 0"/><path d="M12 6v3"/><path d="M3 19h18"/>', 'Cocina en tiempo real', 'Las comandas llegan solas a la pantalla de cocina con su tiempo.'],
+            ['<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 17v4h-3"/>', 'Menú QR', 'Tus clientes piden y llaman al mesero desde el celular.'],
+            ['<path d="M4 19V5M4 19h16"/><path d="M8 15l4-4 3 3 5-6"/>', 'Recetas y costeo', 'Sabes cuánto te deja cada plato, no cuánto crees que te deja.'],
+            ['<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/>', 'Inventario automático', 'Cada venta descuenta los insumos de su receta. Te avisa antes de quedarte sin.'],
+            ['<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>', 'Facturación electrónica', 'POS o electrónica DIAN desde la misma caja, sin doble digitación.']
+          ];
+        %>
+        <div class="feats">
+          <% funciones.forEach(([icono, titulo, texto]) => { %>
+          <article class="feat reveal">
+            <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><%- icono %></svg></div>
+            <h3><%= titulo %></h3>
+            <p><%= texto %></p>
+          </article>
           <% }) %>
         </div>
       </div>
-    </div>
-
-    <!-- PRODUCTO REAL -->
-    <section id="producto" class="section wrap">
-      <div class="section-head reveal">
-        <span class="eyebrow">El sistema por dentro</span>
-        <h2 class="h2">Así se ve GastroFlow operando</h2>
-        <p class="lead">Capturas reales del sistema: tus mesas y tu caja en una sola pantalla.</p>
-      </div>
-      <div class="producto">
-        <figure class="shot shot--wide reveal">
-          <div class="shot__bar">gastroflow / mesas <span>en vivo</span></div>
-          <img src="/assets/landing-mesas.png" width="2160" height="1140" loading="lazy" alt="Pantalla de mesas de GastroFlow: una mesa activa y varias libres, con el botón para abrir comanda">
-          <figcaption class="shot__cap"><small>Salón</small><p>Mesas libres y ocupadas de un vistazo. Abre la comanda y envíala a cocina sin salir de la pantalla.</p></figcaption>
-        </figure>
-        <figure class="shot shot--side reveal" style="--i:1">
-          <div class="shot__bar">gastroflow / caja <span>turno abierto</span></div>
-          <img src="/assets/landing-caja.png" width="2160" height="1140" loading="lazy" alt="Control de caja de GastroFlow: ventas, gastos y cuánto debe haber en la caja">
-          <figcaption class="shot__cap"><small>Caja</small><p>Cuánto debe haber en caja, en efectivo y en transferencias, y el cierre de turno sin hacer cuentas a mano.</p></figcaption>
-        </figure>
-      </div>
     </section>
 
-    <!-- PROBLEMAS -->
-    <section class="section wrap">
-      <div class="problems">
-        <div class="section-head reveal">
-          <span class="eyebrow eyebrow--warm">El problema</span>
-          <h2 class="h2"><%= settings.problems_title %></h2>
-          <p class="lead"><%= settings.problems_subtitle %></p>
-        </div>
-        <div class="problem-list">
-          <% [1, 2, 3, 4].forEach(n => { %>
-          <div class="problem reveal" style="--i:<%= n - 1 %>">
-            <span class="problem__n">0<%= n %></span>
-            <div><h3><%= settings['problem' + n + '_title'] %></h3><p><%= settings['problem' + n + '_desc'] %></p></div>
-          </div>
-          <% }) %>
-        </div>
-      </div>
-    </section>
-
-    <!-- FUNCIONES -->
-    <section id="funciones" class="section wrap">
-      <div class="section-head reveal">
-        <span class="eyebrow">La solución</span>
-        <h2 class="h2"><%= settings.features_title %></h2>
-        <p class="lead"><%= settings.features_subtitle %></p>
-      </div>
-      <% const iconos = ['clipboard-data', 'display', 'box-seam', 'shield-lock', 'grid-3x3-gap', 'patch-check']; %>
-      <% const tamanos = ['xl', 'lg', 'lg', 'xl', 'md', 'md']; %>
-      <div class="bento">
-        <% [1, 2, 3, 4, 5, 6].forEach(n => { %>
-        <article class="card card--<%= tamanos[n - 1] %> reveal" style="--i:<%= (n - 1) % 2 %>">
-          <span class="card__icon"><i class="bi bi-<%= iconos[n - 1] %>" aria-hidden="true"></i></span>
-          <h3><%= settings['feature' + n + '_title'] %></h3>
-          <p><%= settings['feature' + n + '_desc'] %></p>
-        </article>
-        <% }) %>
-      </div>
-    </section>
-
-    <!-- CÓMO EMPEZAR -->
-    <section id="empezar" class="section wrap">
-      <div class="section-head reveal">
-        <span class="eyebrow">Cómo empezar</span>
-        <h2 class="h2">Operando en tres pasos, sin instalar nada</h2>
-        <p class="lead">Empiezas con lo básico y vas activando módulos cuando tu operación los necesite.</p>
-      </div>
-      <div class="story">
-        <div class="story__steps">
-          <div class="step" data-scene="0"><h3>Crea tu cuenta</h3><p>Registra tu restaurante con tu correo. Es gratis y toma un minuto.</p></div>
-          <div class="step" data-scene="1"><h3>Carga tu carta</h3><p>Agrega productos, insumos y recetas para conocer el costo real de cada plato.</p></div>
-          <div class="step" data-scene="2"><h3>Abre tu primera mesa</h3><p>Toma pedidos, envíalos a cocina y cierra la caja con todo trazado.</p></div>
-        </div>
-        <div class="story__stage" role="img" aria-label="Ilustración de ejemplo: registro de la cuenta, carga de productos con su margen y mapa de mesas">
-          <div class="scene on" data-scene="0" aria-hidden="true">
-            <div class="mock__panel">
-              <div class="mock__bar">Crear cuenta <span>1 minuto</span></div>
-              <div class="scene__body">
-                <div class="field"><small>Nombre del restaurante</small><span class="field--type"><span>La Esquina del Sabor</span></span></div>
-                <div class="field"><small>Correo</small><span>admin@laesquina.co</span></div>
-                <div class="field"><small>Contraseña</small><span>••••••••••</span></div>
-                <div class="field field--btn"><span>Crear cuenta gratis</span></div>
-              </div>
-            </div>
-          </div>
-          <div class="scene" data-scene="1" aria-hidden="true">
-            <div class="mock__panel">
-              <div class="mock__bar">Productos <span>costo y margen</span></div>
-              <div class="scene__body">
-                <div class="prod"><b>Hamburguesa clásica</b><span>$ 22.000</span><span class="chip chip--ok">62%</span></div>
-                <div class="prod"><b>Limonada de coco</b><span>$ 6.000</span><span class="chip chip--ok">74%</span></div>
-                <div class="prod"><b>Bandeja paisa</b><span>$ 32.000</span><span class="chip chip--warn">55%</span></div>
-                <div class="prod"><b>Perro caliente</b><span>$ 12.000</span><span class="chip chip--ok">66%</span></div>
-              </div>
-            </div>
-          </div>
-          <div class="scene" data-scene="2" aria-hidden="true">
-            <div class="mock__panel">
-              <div class="mock__bar">Mapa de mesas <span>3 ocupadas</span></div>
-              <div class="scene__body">
-                <div class="mesas">
-                  <div class="mesa">1</div><div class="mesa mesa--busy">2</div><div class="mesa">3</div><div class="mesa mesa--kitchen">4</div>
-                  <div class="mesa">5</div><div class="mesa">6</div><div class="mesa mesa--busy">7</div><div class="mesa">8</div>
-                </div>
-                <div class="total"><span>Mesa 4 · 2 productos en cocina</span><em>$ 50.000</em></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ALIADOS -->
+    <!-- PARTNERS -->
     <% const aliados = [
       { src: 'gelatto_y_arte_bn.svg', nombre: 'Gelatto & Arte' },
       { src: 'ichiban_bn.svg', nombre: 'Ichiban' },
       { src: 'rollito_cinnamon_bn.svg', nombre: 'Rollito Cinnamon' },
       { src: 'waffles_rossi_bn.svg', nombre: 'Waffles Rossi' }
     ]; %>
-    <section id="aliados" class="section wrap">
-      <div class="section-head reveal">
-        <span class="eyebrow">Aliados comerciales</span>
-        <h2 class="h2">Restaurantes que ya operan con GastroFlow</h2>
-      </div>
-      <div class="aliados reveal" role="group" aria-label="Aliados comerciales que usan GastroFlow">
+    <section id="aliados" class="aliados">
+      <div class="wrap"><p class="eyebrow">Restaurantes que ya operan con GastroFlow</p></div>
+      <div class="aliados__band" role="group" aria-label="Aliados comerciales que usan GastroFlow">
         <div class="aliados__track">
           <% [false, true].forEach(copia => { %>
           <ul class="aliados__in"<%- copia ? ' aria-hidden="true"' : '' %>>
             <% [0, 1].forEach(() => { aliados.forEach(a => { %>
-            <li class="aliados__item"><img src="/assets/aliados/<%= a.src %>" alt="<%= copia ? '' : a.nombre %>" height="96" loading="lazy"></li>
+            <li><img src="/assets/aliados/<%= a.src %>" alt="<%= copia ? '' : a.nombre %>" height="80" loading="lazy"></li>
             <% }) }) %>
           </ul>
           <% }) %>
@@ -322,56 +327,82 @@
       </div>
     </section>
 
-    <!-- PLANES -->
-    <section id="precios" class="section wrap">
-      <div class="section-head reveal">
-        <span class="eyebrow">Planes</span>
-        <h2 class="h2"><%= settings.plans_title %></h2>
-        <p class="lead"><%= settings.plans_subtitle %></p>
-      </div>
-      <div class="plans">
-        <div class="plan reveal" style="--i:0">
-          <h3><%= settings.plan1_title %></h3>
-          <p class="plan__desc"><%= settings.plan1_desc %></p>
-          <ul class="plan__list"><% lista(settings.plan1_features).forEach(f => { %><li><i class="bi bi-check-lg" aria-hidden="true"></i><%= f %></li><% }) %></ul>
-          <a id="btn-plan-operativo" class="btn btn--ghost btn--block" href="<%= waPlan('Hola, quiero información del Plan Operativo de GastroFlow') %>" target="_blank" rel="noopener noreferrer">Consultar plan</a>
+    <!-- PLANS -->
+    <section class="block" id="precios">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <div class="eyebrow">Planes</div>
+          <h2><%= settings.plans_title || 'Escalamos con tu negocio' %></h2>
+          <p><%= settings.plans_subtitle %></p>
         </div>
-        <div class="plan plan--featured reveal" style="--i:1">
-          <span class="plan__badge">Recomendado</span>
-          <h3><%= settings.plan2_title %></h3>
-          <p class="plan__desc"><%= settings.plan2_desc %></p>
-          <ul class="plan__list"><% lista(settings.plan2_features).forEach(f => { %><li><i class="bi bi-check-lg" aria-hidden="true"></i><%= f %></li><% }) %></ul>
-          <a id="btn-plan-pro" class="btn btn--primary btn--block" href="<%= waPlan('Hola, me gustaría agendar una demo del Plan Control Pro') %>" target="_blank" rel="noopener noreferrer"><i class="bi bi-whatsapp" aria-hidden="true"></i>Agendar demo</a>
+        <%
+          const planes = [
+            { n: 1, id: 'btn-plan-operativo', clase: 'btn-ghost', texto: 'Consultar plan', msg: 'Hola, quiero información del Plan Operativo de GastroFlow' },
+            { n: 2, id: 'btn-plan-pro', clase: 'btn-coral', texto: 'Agendar demo', msg: 'Hola, me gustaría agendar una demo del Plan Control Pro', destacado: true },
+            { n: 3, id: 'btn-plan-premium', clase: 'btn-ghost', texto: 'Contactar ventas', msg: 'Hola, me gustaría contactar a ventas por el Plan Premium' }
+          ];
+        %>
+        <div class="plans">
+          <% planes.forEach(p => { %>
+          <div class="plan reveal<%= p.destacado ? ' plan--top' : '' %>">
+            <% if (p.destacado) { %><span class="plan__badge">Recomendado</span><% } %>
+            <h3><%= settings['plan' + p.n + '_title'] %></h3>
+            <p class="plan__desc"><%= settings['plan' + p.n + '_desc'] %></p>
+            <ul><% lista(settings['plan' + p.n + '_features']).forEach(f => { %><li><%= f %></li><% }) %></ul>
+            <a id="<%= p.id %>" class="btn <%= p.clase %> btn-block" href="<%= waLink(p.msg) %>" target="_blank" rel="noopener noreferrer"><%= p.texto %></a>
+          </div>
+          <% }) %>
         </div>
-        <div class="plan reveal" style="--i:2">
-          <h3><%= settings.plan3_title %></h3>
-          <p class="plan__desc"><%= settings.plan3_desc %></p>
-          <ul class="plan__list"><% lista(settings.plan3_features).forEach(f => { %><li><i class="bi bi-check-lg" aria-hidden="true"></i><%= f %></li><% }) %></ul>
-          <a id="btn-plan-premium" class="btn btn--ghost btn--block" href="<%= waPlan('Hola, me gustaría contactar a ventas por el Plan Premium') %>" target="_blank" rel="noopener noreferrer">Contactar ventas</a>
-        </div>
-      </div>
-      <p class="plans__note">¿Aún no sabes cuál te conviene? <a href="/auth/registro" style="color:var(--color-primary);font-weight:700;">Crea tu cuenta gratis</a> y lo hablamos.</p>
-    </section>
-
-    <!-- CALCULADORA DE PÉRDIDAS -->
-    <section id="calculadora" class="section wrap">
-      <div class="cta reveal">
-        <h2>¿Cuánto pierde tu restaurante cada mes?</h2>
-        <p>Calcula en un minuto lo que se te va en reservas que no llegan y en merma de cocina.</p>
-        <div class="cta__btns">
-          <a id="btn-calculadora" class="btn btn--primary" href="/calculadora">Calcular mis pérdidas <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-        </div>
+        <p class="plans__note">¿Aún no sabes cuál te conviene? <a href="/auth/registro">Crea tu cuenta gratis</a> y lo hablamos.</p>
       </div>
     </section>
 
-    <!-- CTA FINAL -->
-    <section class="section wrap">
-      <div class="cta reveal">
-        <h2><%= settings.cta_title %></h2>
-        <p><%= settings.cta_subtitle %></p>
+    <!-- LOSS CALCULATOR (teaser of /calculadora) -->
+    <section class="block" id="calculadora">
+      <div class="wrap">
+        <div class="sec-head reveal">
+          <div class="eyebrow">Calculadora</div>
+          <h2>¿Cuánto se te va sin que lo veas?</h2>
+          <p>Mueve las barras para una estimación rápida.</p>
+        </div>
+        <div class="calc reveal">
+          <div>
+            <label for="vIn">Ventas al mes <b id="vLbl"></b></label>
+            <input type="range" id="vIn" min="5000000" max="200000000" step="1000000" value="45000000">
+            <label for="pIn">Pérdida por desperdicio, robo hormiga y mal costeo <b id="pLbl"></b></label>
+            <input type="range" id="pIn" min="2" max="15" step="1" value="7">
+            <div class="loss">
+              <small>Dinero que pierdes al año</small>
+              <strong id="lossY">$ 0</strong>
+              <p>Eso son <b id="lossM">$ 0</b> cada mes que no estás viendo.</p>
+            </div>
+            <a id="btn-calculadora" class="btn btn-coral" href="/calculadora">Calcular mis pérdidas en detalle →</a>
+          </div>
+          <div aria-hidden="true">
+            <div class="bars" id="bars"></div>
+            <div class="bars-x"><span>Ene</span><span>Mar</span><span>May</span><span>Jul</span><span>Sep</span><span>Nov</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FINAL CTA: the cloche lands back on the plate -->
+    <section class="cta" id="cta">
+      <div class="wrap">
+        <svg class="cloche-svg" id="ctaCloche" viewBox="0 0 96 96" aria-hidden="true">
+          <g id="ctaLid">
+            <circle class="c-lid" cx="48" cy="21" r="6.5"/>
+            <rect class="c-lid" x="45" y="25" width="6" height="7" rx="1"/>
+            <path class="c-lid" d="M12 64 A36 36 0 0 1 84 64 Z"/>
+            <path class="c-brillo" d="M27 57 A22 22 0 0 1 39 38"/>
+          </g>
+          <rect class="c-plate" x="6" y="68" width="84" height="9" rx="4.5"/>
+        </svg>
+        <h2>Tu restaurante,<br><span class="hl">servido.</span></h2>
+        <p>Se crea en un minuto. Sin instalar nada: funciona desde el navegador.</p>
         <div class="cta__btns">
-          <a id="btn-cta-registro" class="btn btn--primary" href="/auth/registro">Crear cuenta gratis <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-          <a id="btn-cta-demo" class="btn btn--ghost" href="<%= wa %>" target="_blank" rel="noopener noreferrer"><i class="bi bi-whatsapp" aria-hidden="true"></i>Solicitar demo</a>
+          <a id="btn-cta-registro" class="btn btn-coral" href="/auth/registro">Crear cuenta gratis →</a>
+          <a id="btn-cta-demo" class="btn btn-ghost" href="<%= wa %>" target="_blank" rel="noopener noreferrer">Solicitar demo por WhatsApp</a>
         </div>
       </div>
     </section>
@@ -380,31 +411,35 @@
   <footer class="footer">
     <div class="wrap footer__grid">
       <div>
-        <a class="brand" href="#top"><span class="brand__mark"><img src="/brand/isotipo/isotipo-oscuro.svg" alt="" width="34" height="34"></span><span class="brand__txt">GastroFlow</span></a>
-        <p class="footer__about">El sistema operativo para el éxito de tu restaurante. Control, velocidad y rentabilidad en una sola plataforma.</p>
+        <a class="logo" href="#top"><svg class="cloche-svg" aria-hidden="true"><use href="#cloche"/></svg>GASTROFLOW</a>
+        <p>El sistema operativo para el éxito de tu restaurante. Control, velocidad y rentabilidad en una sola plataforma.</p>
       </div>
       <div>
         <h4>Producto</h4>
         <ul>
+          <li><a href="#demo">Demo en vivo</a></li>
           <li><a href="#funciones">Funciones</a></li>
-          <li><a href="#empezar">Cómo empezar</a></li>
           <li><a href="#precios">Planes</a></li>
+          <li><a href="/calculadora">Calculadora de pérdidas</a></li>
         </ul>
       </div>
       <div>
         <h4>Soporte y legal</h4>
         <ul>
-          <li><a href="https://wa.me/<%= settings.whatsapp_number %>" target="_blank" rel="noopener noreferrer">Contacto por WhatsApp</a></li>
+          <li><a href="https://wa.me/<%= waNumero %>" target="_blank" rel="noopener noreferrer">Contacto por WhatsApp</a></li>
           <li><a href="/contacto">Contáctanos y soporte</a></li>
           <li><a href="/legal/privacidad">Privacidad</a></li>
           <li><a href="/legal/terminos">Términos</a></li>
           <li><a href="/legal/cookies">Cookies</a></li>
+          <li><a href="/legal/reembolsos">Reembolsos</a></li>
         </ul>
       </div>
     </div>
     <div class="wrap footer__legal">© <%= new Date().getFullYear() %> GastroFlow Technologies. Todos los derechos reservados.</div>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
   <script src="/js/modulos/landing.js?v=<%= assetV %>"></script>
 </body>
 </html>

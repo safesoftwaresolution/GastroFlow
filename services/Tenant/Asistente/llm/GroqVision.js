@@ -3,6 +3,7 @@ const { LlmError } = require('./errores');
 const URL_CHAT = 'https://api.groq.com/openai/v1/chat/completions';
 const TIMEOUT_DEFECTO_MS = 90000; // leer una carta larga con un modelo de visión tarda bastante más que un chat
 const MAX_TOKENS = 8000;
+const MAX_IMAGENES = 5; // límite de imágenes por petición del modelo de visión
 const MSG_NO_DISPONIBLE = 'El servicio de lectura de imágenes no está disponible en este momento.';
 
 const MIMES_VALIDOS = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -25,7 +26,14 @@ class GroqVision {
         this.fetchImpl = fetchImpl;
     }
 
-    _cuerpo({ imagen, mime, sistema, instruccion }) {
+    /** Las imágenes de la petición: `imagenes: [{imagen, mime}]` (varias partes de un mismo documento) o una sola. */
+    static _imagenesDe(entrada) {
+        return Array.isArray(entrada.imagenes) ? entrada.imagenes : [{ imagen: entrada.imagen, mime: entrada.mime }];
+    }
+
+    _cuerpo(entrada) {
+        const { sistema, instruccion } = entrada;
+        const imagenes = GroqVision._imagenesDe(entrada);
         return {
             model: this.model,
             messages: [
@@ -34,7 +42,10 @@ class GroqVision {
                     role: 'user',
                     content: [
                         { type: 'text', text: instruccion },
-                        { type: 'image_url', image_url: { url: `data:${mime};base64,${imagen.toString('base64')}` } }
+                        ...imagenes.map(({ imagen, mime }) => ({
+                            type: 'image_url',
+                            image_url: { url: `data:${mime};base64,${imagen.toString('base64')}` }
+                        }))
                     ]
                 }
             ],
@@ -46,14 +57,19 @@ class GroqVision {
     }
 
     /**
-     * @param {{imagen: Buffer, mime: string, sistema: string, instruccion: string}} entrada
+     * @param {{imagen?: Buffer, mime?: string, imagenes?: Array<{imagen: Buffer, mime: string}>, sistema: string, instruccion: string}} entrada
+     *   una sola imagen (`imagen` + `mime`) o varias partes del mismo documento (`imagenes`, hasta 5)
      * @returns {Promise<string>} texto de la respuesta del modelo (se espera JSON)
      */
     async leer(entrada) {
         if (!this.apiKey) {
             throw new LlmError('no_configurado', 'La lectura de cartas no está configurada.');
         }
-        if (!Buffer.isBuffer(entrada.imagen) || entrada.imagen.length === 0 || !MIMES_VALIDOS.has(entrada.mime)) {
+        const imagenes = GroqVision._imagenesDe(entrada);
+        const validas = imagenes.every(
+            i => Buffer.isBuffer(i?.imagen) && i.imagen.length > 0 && MIMES_VALIDOS.has(i.mime)
+        );
+        if (imagenes.length === 0 || imagenes.length > MAX_IMAGENES || !validas) {
             throw new LlmError('respuesta_invalida', 'La imagen no es válida.');
         }
 

@@ -13,15 +13,22 @@
                     <p class="mb-2">Toma o sube una foto de la factura y llenaremos los datos por ti. <strong>Nada se guarda hasta que lo revises y confirmes.</strong></p>
                     <ul class="ef-consejos">
                         <li>Que se vea toda la factura, sin sombras ni dobleces y con el total legible.</li>
+                        <li><strong>¿Factura larga?</strong> Tómala entera o en partes de arriba hacia abajo (hasta 4 fotos): la cortamos para leerla completa.</li>
                         <li>La foto se guarda como respaldo de la factura, igual que cuando la subes a mano.</li>
                         <li>La imagen se envía a un servicio de IA para leerla.</li>
                     </ul>
                     <label for="efArchivo" class="ef-subir">
                         <i class="bi bi-receipt" aria-hidden="true"></i>
-                        <span id="efArchivoTexto">Elegir o tomar una foto</span>
+                        <span id="efArchivoTexto">Tomar foto</span>
                     </label>
                     <input type="file" id="efArchivo" accept="image/jpeg,image/png,image/webp" capture="environment" class="visually-hidden">
-                    <img id="efPrevia" class="ef-previa d-none" alt="Vista previa de la factura">
+                    <div class="text-center mt-2">
+                        <label for="efGaleria" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-images me-1" aria-hidden="true"></i><span id="efGaleriaTexto">Elegir de la galería</span>
+                        </label>
+                        <input type="file" id="efGaleria" accept="image/jpeg,image/png,image/webp" multiple class="visually-hidden">
+                    </div>
+                    <div id="efMiniaturas" class="ef-miniaturas d-none" aria-label="Fotos de la factura"></div>
                     <div id="efError" class="alert alert-danger mt-3 d-none" role="alert"></div>
                 </section>
 
