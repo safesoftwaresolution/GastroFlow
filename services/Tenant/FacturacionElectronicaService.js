@@ -82,13 +82,14 @@ class FacturacionElectronicaService {
      * @param {Object} colaRow - Fila de facturas_electronicas (estado='pendiente')
      */
     static async emitir(colaRow) {
-        const { id, factura_id: facturaId, tenant_id: tenantId, intentos } = colaRow;
+        const { id, factura_id: facturaId, tenant_id: tenantId, intentos } = colaRow || {};
 
-        if (typeof FacturaElectronicaRepository.reclamarParaEmision === 'function') {
-            const reservada = await FacturaElectronicaRepository.reclamarParaEmision(id);
-            if (!reservada) {
-                return false;
-            }
+        if (!id || !facturaId || !tenantId) {
+            return false;
+        }
+        const reservada = await FacturaElectronicaRepository.reclamarParaEmision(id);
+        if (!reservada) {
+            return false;
         }
 
         try {

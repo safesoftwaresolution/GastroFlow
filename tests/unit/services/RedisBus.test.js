@@ -130,6 +130,54 @@ describe('RedisBus: protocolo RESP2, Pub/Sub multi-réplica y candados distribui
 
             bus.close();
         });
+
+        test('valida respuestas de AUTH, SELECT y SUBSCRIBE en el socket Pub/Sub antes de marcar subReady = true', () => {
+            const sockets = [];
+            const bus = new RedisBus({ url: 'redis://default:clave@127.0.0.1:6379/1', autoConnect: false });
+            jest.spyOn(bus, '_createRawSocket').mockImplementation(() => {
+                const s = crearSocketFalso();
+                sockets.push(s);
+                return s;
+            });
+
+            // 1. Si AUTH devuelve error (-WRONGPASS), destruye el socket y subReady sigue false
+            bus._connectSubscriberSocket({
+                isTls: false,
+                host: '127.0.0.1',
+                port: 6379,
+                username: 'default',
+                password: 'mal',
+                db: 1
+            });
+            const sub1 = sockets[0];
+            sub1.emit('connect');
+            expect(bus.subReady).toBe(false);
+
+            sub1.emit('data', Buffer.from('-WRONGPASS invalid password\r\n'));
+            expect(sub1.destroyed).toBe(true);
+            expect(bus.subReady).toBe(false);
+
+            // 2. Handshake exitoso: AUTH (+OK) -> SELECT (+OK) -> SUBSCRIBE (*3 subscribe gf:bus 1)
+            bus._connectSubscriberSocket({
+                isTls: false,
+                host: '127.0.0.1',
+                port: 6379,
+                username: 'default',
+                password: 'ok',
+                db: 1
+            });
+            const sub2 = sockets[1];
+            sub2.emit('connect');
+            expect(bus.subReady).toBe(false);
+
+            sub2.emit('data', Buffer.from('+OK\r\n+OK\r\n'));
+            expect(bus.subReady).toBe(false); // Aún falta la confirmación de SUBSCRIBE
+
+            sub2.emit('data', Buffer.from('*3\r\n$9\r\nsubscribe\r\n$6\r\ngf:bus\r\n:1\r\n'));
+            expect(bus.subReady).toBe(true);
+
+            bus.close();
+        });
     });
 
     describe('Pub/Sub con protección anti-loopback', () => {
@@ -379,6 +427,18 @@ describe('RedisBus: protocolo RESP2, Pub/Sub multi-réplica y candados distribui
                 intentos: 0
             });
             expect(emitida).toBe(false);
+            expect(FactusClient).not.toHaveBeenCalled();
+        });
+
+        test('las reservas de colas fallan en cerrado (false) si falta el id o si el resultado de BD no trae affectedRows === 1', async () => {
+            expect(await JobQueueRepository.marcarProcesando(null)).toBe(false);
+            expect(await FacturaElectronicaRepository.reclamarParaEmision(undefined)).toBe(false);
+
+            jest.spyOn(db, 'query').mockResolvedValue([{}]);
+            expect(await JobQueueRepository.marcarProcesando(15)).toBe(false);
+            expect(await FacturaElectronicaRepository.reclamarParaEmision(15)).toBe(false);
+
+            expect(await FacturacionElectronicaService.emitir({ id: null, factura_id: 10, tenant_id: 1 })).toBe(false);
             expect(FactusClient).not.toHaveBeenCalled();
         });
     });
