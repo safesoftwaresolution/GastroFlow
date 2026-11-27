@@ -9,6 +9,8 @@
  * a avanzar `proximo_cobro`; al tercer intento fallido consecutivo se
  * suspende automáticamente al tenant (tenants.activo = 0). Un cobro exitoso
  * posterior reactiva automáticamente si la suspensión fue por impago.
+ * El cron hace como máximo un intento por tenant y día de Colombia: si ya hay
+ * uno (suyo, de otra instancia o de "Cobrar ahora"), lo deja para el día siguiente.
  *
  * Regla de seguridad: el cron NUNCA toca un tenant sin
  * wompi_payment_source_id -- los tenants existentes siguen en cobro 100%
@@ -111,7 +113,7 @@ class SuscripcionService {
         await Promise.all(
             (tenants || []).map(async t => {
                 try {
-                    await SuscripcionService._intentarCobro(t);
+                    await SuscripcionService._intentarCobro(t, null, null, { unoPorDia: true });
                 } catch (err) {
                     // eslint-disable-next-line no-console
                     console.error(`Error cobrando suscripción del tenant ${t.id} (${t.nombre}):`, err.message);
@@ -180,8 +182,20 @@ class SuscripcionService {
      * como frente a `cobrarAhora` manual o doble clic: el segundo intento concurrente espera el
      * lock de fila, ve el pago `pendiente` recién confirmado y aborta con `COBRO_EN_CURSO`.
      * La transacción se confirma ANTES del llamado HTTP a Wompi para no retener conexiones del pool.
+     *
+     * `unoPorDia` (cron): la lista de tenants vencidos pudo leerse antes de que otra ejecución cobrara, y un cobro
+     * ya resuelto no queda 'pendiente'. Tampoco basta mirar `proximo_cobro`: finalizarPago lo actualiza después de
+     * marcar el pago. El intento sí se inserta en esta misma transacción, así que cualquiera de hoy lo bloquea.
+     * @returns {Promise<boolean>} false si `unoPorDia` y el tenant ya tiene un intento hoy
      */
-    static async _reservarCobroEnBd(tenantId, total, reference, periodoDesde, periodoHasta) {
+    static async _reservarCobroEnBd(
+        tenantId,
+        total,
+        reference,
+        periodoDesde,
+        periodoHasta,
+        { unoPorDia = false } = {}
+    ) {
         const conn = typeof db.getConnection === 'function' ? await db.getConnection() : null;
         const runner = conn || db;
 
@@ -202,6 +216,21 @@ class SuscripcionService {
                 throw new ConflictError('Ya hay un cobro en proceso para este restaurante', 'COBRO_EN_CURSO');
             }
 
+            if (unoPorDia) {
+                const [deHoy] = await runner.query(
+                    `SELECT id FROM suscripcion_pagos
+                     WHERE tenant_id = ? AND created_at >= ${SQL_COLOMBIA.inicioHoyUtc}
+                     LIMIT 1`,
+                    [tenantId]
+                );
+                if (deHoy && deHoy.length > 0) {
+                    if (conn && typeof conn.rollback === 'function') {
+                        await conn.rollback();
+                    }
+                    return false;
+                }
+            }
+
             await runner.query(
                 `INSERT INTO suscripcion_pagos (tenant_id, monto, estado, wompi_reference, periodo_desde, periodo_hasta)
                  VALUES (?, ?, 'pendiente', ?, ?, ?)`,
@@ -213,6 +242,7 @@ class SuscripcionService {
             if (conn && typeof conn.commit === 'function') {
                 await conn.commit();
             }
+            return true;
         } catch (err) {
             if (conn && typeof conn.rollback === 'function') {
                 await conn.rollback().catch(() => {});
@@ -226,7 +256,7 @@ class SuscripcionService {
     }
 
     /** Crea el intento de cobro en Wompi y la fila `pendiente` correspondiente. No decide éxito/fracaso -- eso lo resuelve finalizarPago (webhook o reconciliación). */
-    static async _intentarCobro(tenant, userId = null, fingerprint = null) {
+    static async _intentarCobro(tenant, userId = null, fingerprint = null, opciones = {}) {
         const { total } = await AddonService.calcularTotalTenant(tenant.id, tenant.plan_id, tenant.tamano);
         if (!total || total <= 0) {
             return; // Sin plan/monto asignado: nada que cobrar.
@@ -237,7 +267,17 @@ class SuscripcionService {
         const periodoDesde = todayStr();
         const periodoHasta = addOneMonth(periodoDesde);
 
-        await SuscripcionService._reservarCobroEnBd(tenant.id, total, reference, periodoDesde, periodoHasta);
+        const reservado = await SuscripcionService._reservarCobroEnBd(
+            tenant.id,
+            total,
+            reference,
+            periodoDesde,
+            periodoHasta,
+            opciones
+        );
+        if (!reservado) {
+            return;
+        }
 
         try {
             const { id: transactionId, status } = await WompiService.cobrar({
