@@ -35,8 +35,8 @@ npx playwright test tests/e2e/auth.spec.js             # single e2e file
 npm run lint / lint:fix       # eslint . --ext .js
 npm run format               # prettier --write "**/*.js"
 
-npm run package              # pkg . -> dist/ (Windows exe, node18-win-x64)
 npm run electron:dev          # Electron desktop prototype (see electron/README.md)
+npm run electron:build        # Build Windows NSIS desktop installer (dist-electron/)
 ```
 
 **Qué pruebas correr (regla del proyecto).** Mientras desarrollas, corre solo las pruebas del módulo que tocas
