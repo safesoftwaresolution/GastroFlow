@@ -72,7 +72,10 @@ class JobWorkerService {
             await JobQueueRepository.registrarFallo(job.id, `Tipo de job desconocido: ${job.tipo}`, job.intentos);
             return;
         }
-        await JobQueueRepository.marcarProcesando(job.id);
+        const reservado = await JobQueueRepository.marcarProcesando(job.id);
+        if (!reservado) {
+            return;
+        }
         try {
             const resultadoPath = await handler(job);
             await JobQueueRepository.marcarCompletado(job.id, resultadoPath);

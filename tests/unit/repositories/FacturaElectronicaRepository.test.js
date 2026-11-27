@@ -23,6 +23,22 @@ describe('FacturaElectronicaRepository.reintentar', () => {
     });
 });
 
+describe('reserva de emisión frente al reintento manual', () => {
+    it('al reservar limpia errores: así una fila en emisión se distingue de una en espera tras un fallo', async () => {
+        db.query.mockResolvedValue([{ affectedRows: 1 }]);
+        await FacturaElectronicaRepository.reclamarParaEmision(7);
+        expect(db.query.mock.calls[0][0]).toMatch(/errores = NULL/);
+    });
+
+    it('el reintento no libera una reserva vigente (pendiente, sin errores y con plazo futuro)', async () => {
+        db.query.mockResolvedValue([{ affectedRows: 0 }]);
+        expect(await FacturaElectronicaRepository.reintentar(10, 3)).toBe(false);
+        expect(db.query.mock.calls[0][0].replace(/\s+/g, ' ')).toContain(
+            "AND NOT (estado = 'pendiente' AND errores IS NULL AND COALESCE(proximo_intento > NOW(), FALSE))"
+        );
+    });
+});
+
 describe('FacturaElectronicaRepository.getFacturaCompletaParaEmision', () => {
     it('une el cliente con LEFT JOIN: una factura sin cliente se emite como consumidor final', async () => {
         db.query

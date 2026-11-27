@@ -48,6 +48,30 @@ class FacturaElectronicaRepository {
     }
 
     /**
+     * Reserva atómicamente una factura pendiente antes de invocar a Factus.
+     * Desplaza `proximo_intento` por `minutosReserva` (lease/visibility timeout):
+     * - Si otro worker intenta reclamar la misma fila mientras se emite, obtiene `affectedRows = 0`
+     *   y la salta (evita doble emisión ante la DIAN aunque expire el lock de Redis).
+     * - Si el proceso muere a mitad de emisión, tras `minutosReserva` vuelve a ser elegible.
+     * - Limpia `errores`: una fila en espera tras un fallo siempre tiene mensaje, así que `pendiente` sin errores y con
+     *   `proximo_intento` futuro significa "en emisión" y `reintentar` no la toca.
+     * @param {number} id
+     * @param {number} [minutosReserva=5]
+     * @returns {Promise<boolean>}
+     */
+    static async reclamarParaEmision(id, minutosReserva = 5) {
+        const [result] = await db.query(
+            `UPDATE facturas_electronicas
+             SET proximo_intento = DATE_ADD(NOW(), INTERVAL ? MINUTE), errores = NULL
+             WHERE id = ?
+               AND estado = 'pendiente'
+               AND (proximo_intento IS NULL OR proximo_intento <= NOW())`,
+            [minutosReserva, id]
+        );
+        return result?.affectedRows === undefined ? true : result.affectedRows === 1;
+    }
+
+    /**
      * @param {number} id
      * @param {Object} data - { numero_fe, cufe, qr_data, xml_blob, pdf_blob }
      */
@@ -134,7 +158,8 @@ class FacturaElectronicaRepository {
     /**
      * Reintento manual: vuelve la fila a 'pendiente' e inmediata (sin esperar backoff) y reinicia los intentos,
      * así vuelve a tener los 5 intentos con backoff (antes el primer fallo de red la dejaba en 'error' definitivo).
-     * Una factura ya 'emitida' NO se toca: reenviarla duplicaría el documento ante la DIAN.
+     * Una factura ya 'emitida' NO se toca: reenviarla duplicaría el documento ante la DIAN. Tampoco una que se está
+     * emitiendo en este momento (reserva vigente, ver `reclamarParaEmision`).
      * @param {number} facturaId
      * @param {number} tenantId
      */
@@ -142,7 +167,8 @@ class FacturaElectronicaRepository {
         const [result] = await db.query(
             `UPDATE facturas_electronicas
              SET estado = 'pendiente', proximo_intento = NULL, intentos = 0
-             WHERE factura_id = ? AND tenant_id = ? AND estado <> 'emitida'`,
+             WHERE factura_id = ? AND tenant_id = ? AND estado <> 'emitida'
+               AND NOT (estado = 'pendiente' AND errores IS NULL AND COALESCE(proximo_intento > NOW(), FALSE))`,
             [facturaId, tenantId]
         );
         return result.affectedRows > 0;

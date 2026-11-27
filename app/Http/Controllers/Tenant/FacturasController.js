@@ -165,9 +165,9 @@ class FacturasController {
             const facturaId = parseInt(req.params.id, 10);
             const reintentado = await FacturaElectronicaRepository.reintentar(facturaId, tenantId);
             if (!reintentado) {
-                return res
-                    .status(404)
-                    .json({ error: 'No hay una emisión electrónica pendiente/errónea para esta factura' });
+                return res.status(404).json({
+                    error: 'No hay una emisión electrónica para reintentar en esta factura (puede estar en proceso)'
+                });
             }
             res.json({ message: 'Reintento programado' });
         } catch (error) {
