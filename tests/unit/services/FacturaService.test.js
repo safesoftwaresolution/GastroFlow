@@ -83,7 +83,7 @@ describe('FacturaService', () => {
             cliente_id: 10,
             total: 50000,
             forma_pago: 'efectivo',
-            productos: [{ producto_id: 1, cantidad: 2, precio: 10000, unidad: 'UND', subtotal: 20000 }]
+            productos: [{ producto_id: 1, cantidad: 5, precio: 10000, unidad: 'UND', subtotal: 50000 }]
         };
 
         it('valida que cliente, evento, productos y servicios sean del tenant', async () => {
@@ -91,6 +91,7 @@ describe('FacturaService', () => {
             FacturaRepository.createWithDetails.mockImplementation(simularRepo({ insertId: 1 }));
             await FacturaService.create(tenantId, {
                 ...facturaValida,
+                total: 50005,
                 evento_id: 7,
                 productos: [
                     ...facturaValida.productos,
@@ -247,7 +248,11 @@ describe('FacturaService', () => {
                     modificadores_seleccion: [{ grupo_id: 100, opciones: [1] }]
                 };
 
-                await FacturaService.create(tenantId, { ...facturaValida, productos: [productoConModificador] });
+                await FacturaService.create(tenantId, {
+                    ...facturaValida,
+                    total: 30000,
+                    productos: [productoConModificador]
+                });
 
                 expect(ModificadorService.validarYCalcularSeleccion).toHaveBeenCalledWith(
                     tenantId,
@@ -267,7 +272,7 @@ describe('FacturaService', () => {
                 FacturaRepository.createWithDetails.mockResolvedValue({ insertId: 1 });
                 const producto = { producto_id: 1, cantidad: 2, precio: 10000, subtotal: 20000 };
 
-                await FacturaService.create(tenantId, { ...facturaValida, productos: [producto] });
+                await FacturaService.create(tenantId, { ...facturaValida, total: 20000, productos: [producto] });
 
                 expect(producto.precio).toBe(10000);
                 expect(producto.subtotal).toBe(20000);
@@ -297,6 +302,7 @@ describe('FacturaService', () => {
 
                 await FacturaService.create(tenantId, {
                     ...facturaValida,
+                    total: 10000,
                     productos: [producto],
                     puedeUsarModificadores: false
                 });

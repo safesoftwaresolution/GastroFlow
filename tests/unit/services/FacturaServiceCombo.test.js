@@ -100,7 +100,10 @@ describe('FacturaService.create con combo armado', () => {
     });
 
     it('una venta sin combos no toca la lógica de combos', async () => {
-        await FacturaService.create(TENANT, datos([{ producto_id: 10, cantidad: 1, precio: 5000, subtotal: 5000 }]));
+        await FacturaService.create(TENANT, {
+            ...datos([{ producto_id: 10, cantidad: 1, precio: 5000, subtotal: 5000 }]),
+            total: 5000
+        });
 
         expect(ComboArmableService.resolverLineaVenta).not.toHaveBeenCalled();
         expect(InventarioService.descontarPorCombosFactura).not.toHaveBeenCalled();
@@ -128,13 +131,13 @@ describe('FacturaService.create con combo armado', () => {
     });
 
     it('mezcla combos y productos en la misma factura', async () => {
-        await FacturaService.create(
-            TENANT,
-            datos([
+        await FacturaService.create(TENANT, {
+            ...datos([
                 { combo_id: 50, selecciones: [], cantidad: 2 },
                 { producto_id: 10, cantidad: 1, precio: 5000, subtotal: 5000 }
-            ])
-        );
+            ]),
+            total: 49000
+        });
 
         const enviados = FacturaRepository.createWithDetails.mock.calls[0][1].productos;
         expect(enviados[0].combo_id).toBe(50);
