@@ -63,11 +63,18 @@ class MenuQRRepository {
         // Una sesión vencida también se renueva: reutilizarla haría que escanear de nuevo no sirviera.
         if (!mesa.qr_session_id || sesionQRVencida(mesa.last_qr_activity)) {
             const newSessionId = crypto.randomUUID();
-            await db.query(
-                'UPDATE mesas SET qr_session_id = ?, last_qr_activity = NOW() WHERE id = ?',
-                [newSessionId, mesa.id]
+            // Solo se reemplaza la sesión que se leyó: si otro celular escaneó a la vez y renovó primero,
+            // pisarla lo dejaría sin poder pedir. `<=>` cubre también la mesa sin sesión (NULL).
+            const [result] = await db.query(
+                'UPDATE mesas SET qr_session_id = ?, last_qr_activity = NOW() WHERE id = ? AND qr_session_id <=> ?',
+                [newSessionId, mesa.id, mesa.qr_session_id]
             );
-            mesa.qr_session_id = newSessionId;
+            if (result.affectedRows === 1) {
+                mesa.qr_session_id = newSessionId;
+            } else {
+                const [actuales] = await db.query('SELECT qr_session_id FROM mesas WHERE id = ?', [mesa.id]);
+                mesa.qr_session_id = actuales[0]?.qr_session_id ?? null;
+            }
         }
         
         return mesa;

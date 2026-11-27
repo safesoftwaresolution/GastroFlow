@@ -18,7 +18,7 @@ describe('MenuQRRepository.getMesaByQRToken: sesión QR al escanear', () => {
 
         expect(resultado.qr_session_id).not.toBe('sesion-anterior');
         expect(db.query.mock.calls[1][0]).toMatch(/SET qr_session_id = \?, last_qr_activity = NOW\(\)/);
-        expect(db.query.mock.calls[1][1]).toEqual([resultado.qr_session_id, 5]);
+        expect(db.query.mock.calls[1][1]).toEqual([resultado.qr_session_id, 5, 'sesion-anterior']);
     });
 
     test('conserva la sesión vigente: otros celulares de la mesa no la pierden', async () => {
@@ -28,5 +28,17 @@ describe('MenuQRRepository.getMesaByQRToken: sesión QR al escanear', () => {
 
         expect(resultado.qr_session_id).toBe('sesion-anterior');
         expect(db.query).toHaveBeenCalledTimes(1);
+    });
+
+    test('si otro celular renovó primero, usa esa sesión en vez de reemplazarla', async () => {
+        db.query
+            .mockResolvedValueOnce([[mesa(3)]])
+            .mockResolvedValueOnce([{ affectedRows: 0 }])
+            .mockResolvedValueOnce([[{ qr_session_id: 'sesion-del-otro-celular' }]]);
+
+        const resultado = await MenuQRRepository.getMesaByQRToken('tok', 1);
+
+        expect(db.query.mock.calls[1][0]).toMatch(/WHERE id = \? AND qr_session_id <=> \?/);
+        expect(resultado.qr_session_id).toBe('sesion-del-otro-celular');
     });
 });
