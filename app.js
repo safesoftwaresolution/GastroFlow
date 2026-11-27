@@ -1,6 +1,5 @@
 const { obtenerBaseUrl } = require('./utils/baseUrl');
 const express = require('express');
-const bodyParser = require('body-parser');
 const cookieParser = require('cookie-parser');
 const compression = require('compression');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
@@ -16,6 +15,7 @@ const cacheService = require('./services/Shared/CacheService');
 const IpBanService = require('./services/Shared/IpBanService');
 const logger = require('./utils/logger');
 const { getClientIp } = require('./utils/clientIp');
+const { esPeticionApi } = require('./utils/esPeticionApi');
 
 const app = express();
 
@@ -36,19 +36,13 @@ app.locals.jsonSeguro = require('./utils/jsonSeguro');
 // navegadores piden los archivos nuevos aunque tengan la versión anterior en
 // caché (Cloudflare fuerza hasta 4 h de caché en el navegador).
 app.locals.assetV = (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 8) || Date.now().toString(36);
+// Versión global para vistas EJS (definida una sola vez al arrancar, no por request).
+app.locals.version = packageJson.version || '1.0.0';
 // Color de acento del tenant para las variables CSS --accent* (ver utils/colorAcento.js)
 app.locals.colorAcento = require('./utils/colorAcento');
 
 // Compresión gzip/brotli para todas las respuestas
 app.use(compression());
-
-// Middlewares Base
-app.use(cookieParser());
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-
-const idempotency = require('./middleware/idempotency');
-app.use(idempotency);
 
 // Route specifically for sitemap.xml
 app.get('/sitemap.xml', (req, res) => {
@@ -202,33 +196,29 @@ app.use((req, res, next) => {
     next();
 });
 
-// Middleware Condicional para Dropdown Navbar
-app.use(optionalAuth);
-app.use(async (req, res, next) => {
-    try {
-        res.locals.plans = req.user ? await PlanService.getAll() : [];
-    } catch (_) {
-        res.locals.plans = [];
+// Health-check: usado por el desktop (Electron) y balanceadores para detectar conectividad
+// real hacia esta API. Va antes de cookies, body-parser, rate-limit y locals de vistas.
+app.get('/api/health', (req, res) => {
+    res.json({ status: 'ok', serverTime: new Date().toISOString() });
+});
+
+// Favicon y archivos estáticos: se sirven después de los headers de seguridad pero ANTES de
+// parsear cookies/JSON, idempotencia, verificar JWT o armar locals de vistas EJS.
+const faviconPath = path.join(__dirname, 'public', 'logo.png');
+app.get('/favicon.ico', (req, res) => {
+    if (fs.existsSync(faviconPath)) {
+        res.type('image/png').sendFile(faviconPath);
+    } else {
+        res.status(204).end();
     }
-    next();
-});
-app.use(navbarLocals);
-
-// Registrar versión global en vistas para cache-busting opcional
-app.use((req, res, next) => {
-    res.locals.version = packageJson.version || '1.0.0';
-    next();
 });
 
-// Archivos estáticos con revalidación forzada mediante ETags
 const staticOpts = {
     etag: true,
     lastModified: true,
     maxAge: 0,
-    setHeaders: (res, path) => {
+    setHeaders: res => {
         if (process.env.NODE_ENV === 'production') {
-            // El navegador almacena en caché pero DEBE revalidar con el servidor (ETag) antes de usar el archivo.
-            // Si el archivo cambió en producción (nuevo despliegue), se sirve el nuevo. Si no, devuelve 304 rápido.
             res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
         } else {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -238,21 +228,28 @@ const staticOpts = {
 app.use('/static', express.static(path.join(__dirname, 'public'), staticOpts));
 app.use(express.static(path.join(__dirname, 'public'), staticOpts));
 
-// Health-check: usado por el desktop (Electron) para detectar conectividad
-// real hacia esta API, no un ping genérico a un tercero. Sin auth: solo
-// confirma que el servidor responde.
-app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', serverTime: new Date().toISOString() });
-});
+// Middlewares Base (solo para rutas dinámicas y APIs)
+app.use(cookieParser());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Favicon
-const faviconPath = path.join(__dirname, 'public', 'logo.png');
-app.get('/favicon.ico', (req, res) => {
-    if (fs.existsSync(faviconPath)) {
-        res.type('image/png').sendFile(faviconPath);
-    } else {
-        res.status(204).end();
+const idempotency = require('./middleware/idempotency');
+app.use(idempotency);
+
+// Pipeline exclusivo de vistas SSR (HTML): en peticiones API/JSON/SSE se omite por completo
+// para no verificar el JWT dos veces ni cargar planes/navbar que no se van a renderizar.
+app.use((req, res, next) => {
+    if (esPeticionApi(req)) {
+        return next();
     }
+    return optionalAuth(req, res, async () => {
+        try {
+            res.locals.plans = req.user ? await PlanService.getAll() : [];
+        } catch (_) {
+            res.locals.plans = [];
+        }
+        return navbarLocals(req, res, next);
+    });
 });
 
 // Seguridad: Rate Limit General (Solo para rutas dinámicas y APIs)
@@ -287,7 +284,7 @@ app.use('/', webRoutes);
 const NOT_FOUND_DISTINCT_LIMIT = 25;
 const NOT_FOUND_WINDOW_SECONDS = 60;
 
-app.use((req, res, next) => {
+app.use((req, res, _next) => {
     const ip = getClientIp(req);
     const key = `notfound_paths_${ip}`;
     const rutas = cacheService.get(key) || new Set();

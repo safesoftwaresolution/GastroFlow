@@ -1,11 +1,15 @@
 const authService = require('../services/Shared/AuthService');
-const { PERMISSIONS, ROLES } = require('../utils/constants');
 
 /**
  * Middleware to verify JWT token from Authorization header or cookie
  * Attaches user data to req.user if valid
  */
 function requireAuth(req, res, next) {
+    // Si optionalAuth ya verificó el JWT en esta misma petición, evitamos correr jwt.verify por segunda vez.
+    if (req.user) {
+        return next();
+    }
+
     let token = null;
 
     // Try to get token from Authorization header

@@ -7,7 +7,7 @@ const { asistenteConfigurado } = require('../../../services/Tenant/Asistente/llm
 
 async function ejecutar() {
     const res = { locals: {} };
-    await adminLocals({}, res, () => {});
+    await adminLocals({ method: 'GET', originalUrl: '/admin/dashboard', headers: {} }, res, () => {});
     return res.locals;
 }
 
