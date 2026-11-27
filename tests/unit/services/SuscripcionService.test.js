@@ -278,6 +278,88 @@ describe('SuscripcionService._intentarCobro', () => {
         expect(WompiService.cobrar).not.toHaveBeenCalled();
         expect(db.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO suscripcion_pagos'))).toBe(false);
     });
+
+    it('carrera concurrente (cron vs cobrarAhora o doble clic): serializa en BD y solo cobra UNA vez en Wompi', async () => {
+        let pendientesEnBd = 0;
+        let tenantRowLock = Promise.resolve();
+
+        // Simula una conexión transaccional de MySQL donde `SELECT ... FROM tenants WHERE id = ? FOR UPDATE`
+        // toma el lock exclusivo de fila del tenant hasta commit/rollback.
+        const crearConexionSimulada = () => {
+            let liberarLockFila = null;
+            return {
+                beginTransaction: jest.fn(async () => {}),
+                query: jest.fn(async sql => {
+                    await new Promise(r => setImmediate(r));
+                    if (sql.includes('FROM tenants') && sql.includes('FOR UPDATE')) {
+                        const lockAnterior = tenantRowLock;
+                        tenantRowLock = new Promise(resolve => {
+                            liberarLockFila = resolve;
+                        });
+                        await lockAnterior;
+                        return [[tenant]];
+                    }
+                    if (sql.includes("estado = 'pendiente' AND created_at >")) {
+                        return [pendientesEnBd > 0 ? [{ id: 1 }] : []];
+                    }
+                    if (sql.includes('INSERT INTO suscripcion_pagos')) {
+                        pendientesEnBd += 1;
+                        return [{ insertId: pendientesEnBd, affectedRows: 1 }];
+                    }
+                    return [{ affectedRows: 1 }];
+                }),
+                commit: jest.fn(async () => {
+                    if (liberarLockFila) {
+                        const release = liberarLockFila;
+                        liberarLockFila = null;
+                        release();
+                    }
+                }),
+                rollback: jest.fn(async () => {
+                    if (liberarLockFila) {
+                        const release = liberarLockFila;
+                        liberarLockFila = null;
+                        release();
+                    }
+                }),
+                release: jest.fn()
+            };
+        };
+
+        db.getConnection = jest.fn(async () => crearConexionSimulada());
+        db.query.mockImplementation(async sql => {
+            await new Promise(r => setImmediate(r));
+            if (sql.includes('FROM tenants WHERE id = ?')) {
+                return [[tenant]];
+            }
+            if (sql.includes("estado = 'pendiente' AND created_at >")) {
+                return [pendientesEnBd > 0 ? [{ id: 1 }] : []];
+            }
+            if (sql.includes('INSERT INTO suscripcion_pagos')) {
+                pendientesEnBd += 1;
+                return [{ insertId: pendientesEnBd, affectedRows: 1 }];
+            }
+            return [{ affectedRows: 1 }];
+        });
+
+        WompiService.cobrar.mockResolvedValue({ id: 'tx-unica', status: 'PENDING' });
+
+        const resultados = await Promise.allSettled([
+            SuscripcionService.cobrarAhora(21),
+            SuscripcionService.cobrarAhora(21)
+        ]);
+
+        const exitosos = resultados.filter(r => r.status === 'fulfilled');
+        const rechazados = resultados.filter(r => r.status === 'rejected');
+
+        expect(exitosos).toHaveLength(1);
+        expect(rechazados).toHaveLength(1);
+        expect(rechazados[0].reason).toMatchObject({ code: 'COBRO_EN_CURSO' });
+        expect(WompiService.cobrar).toHaveBeenCalledTimes(1);
+        expect(pendientesEnBd).toBe(1);
+
+        delete db.getConnection;
+    });
 });
 
 describe('SuscripcionService.reconciliarPendientes', () => {
