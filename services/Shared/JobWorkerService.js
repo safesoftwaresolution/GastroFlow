@@ -67,6 +67,9 @@ class JobWorkerService {
     }
 
     static async _procesarJob(job) {
+        if (!job?.id) {
+            return;
+        }
         const handler = HANDLERS[job.tipo];
         if (!handler) {
             await JobQueueRepository.registrarFallo(job.id, `Tipo de job desconocido: ${job.tipo}`, job.intentos);

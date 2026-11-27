@@ -56,6 +56,9 @@ class JobQueueRepository {
      * @returns {Promise<boolean>} true si este worker ganó la reserva del job
      */
     static async marcarProcesando(id) {
+        if (!id) {
+            return false;
+        }
         const [result] = await db.query(
             `UPDATE job_queue
              SET estado = 'procesando'
@@ -64,7 +67,7 @@ class JobQueueRepository {
                AND (proximo_intento IS NULL OR proximo_intento <= NOW())`,
             [id]
         );
-        return result?.affectedRows === undefined ? true : result.affectedRows === 1;
+        return result?.affectedRows === 1;
     }
 
     /**

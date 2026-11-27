@@ -303,6 +303,15 @@ class RedisBus extends EventEmitter {
         this.subReady = false;
         let rxBuffer = Buffer.alloc(0);
 
+        const expectedHandshake = [];
+        if (config.password) {
+            expectedHandshake.push('auth');
+        }
+        if (config.db > 0) {
+            expectedHandshake.push('select');
+        }
+        expectedHandshake.push('subscribe');
+
         const connectEvent = config.isTls ? 'secureConnect' : 'connect';
         socket.once(connectEvent, () => {
             try {
@@ -317,8 +326,6 @@ class RedisBus extends EventEmitter {
                     socket.write(encodeRespCommand(['SELECT', config.db]));
                 }
                 socket.write(encodeRespCommand(['SUBSCRIBE', this.channel]));
-                this.subReady = true;
-                this.reconnectAttempts.sub = 0;
             } catch (err) {
                 logger.error('RedisBus: fallo en suscripción Pub/Sub', { error: err.message });
                 socket.destroy();
@@ -326,12 +333,48 @@ class RedisBus extends EventEmitter {
         });
 
         socket.on('data', chunk => {
+            if (this.subSocket !== socket || socket.destroyed) {
+                return;
+            }
             rxBuffer = Buffer.concat([rxBuffer, chunk]);
             try {
                 let parsed = parseRespFrame(rxBuffer, 0);
                 while (parsed) {
                     rxBuffer = rxBuffer.subarray(parsed.nextOffset);
-                    if (
+
+                    if (parsed.isError) {
+                        logger.error('RedisBus: respuesta de error en socket Pub/Sub', {
+                            error: parsed.value?.message || String(parsed.value)
+                        });
+                        this.subReady = false;
+                        socket.destroy();
+                        return;
+                    }
+
+                    if (expectedHandshake.length > 0) {
+                        const step = expectedHandshake.shift();
+                        const ok =
+                            (step === 'auth' && parsed.value === 'OK') ||
+                            (step === 'select' && parsed.value === 'OK') ||
+                            (step === 'subscribe' &&
+                                Array.isArray(parsed.value) &&
+                                parsed.value[0] === 'subscribe' &&
+                                parsed.value[1] === this.channel);
+
+                        if (!ok) {
+                            logger.error(`RedisBus: respuesta inesperada en handshake Pub/Sub (${step})`, {
+                                reply: String(parsed.value)
+                            });
+                            this.subReady = false;
+                            socket.destroy();
+                            return;
+                        }
+
+                        if (expectedHandshake.length === 0) {
+                            this.subReady = true;
+                            this.reconnectAttempts.sub = 0;
+                        }
+                    } else if (
                         Array.isArray(parsed.value) &&
                         parsed.value[0] === 'message' &&
                         parsed.value[1] === this.channel
@@ -351,8 +394,10 @@ class RedisBus extends EventEmitter {
         });
 
         socket.on('close', () => {
-            this.subReady = false;
-            this._scheduleReconnect('sub', () => this._connectSubscriberSocket(config));
+            if (this.subSocket === socket) {
+                this.subReady = false;
+                this._scheduleReconnect('sub', () => this._connectSubscriberSocket(config));
+            }
         });
     }
 

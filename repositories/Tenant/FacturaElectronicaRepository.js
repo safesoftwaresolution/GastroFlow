@@ -60,6 +60,9 @@ class FacturaElectronicaRepository {
      * @returns {Promise<boolean>}
      */
     static async reclamarParaEmision(id, minutosReserva = 5) {
+        if (!id) {
+            return false;
+        }
         const [result] = await db.query(
             `UPDATE facturas_electronicas
              SET proximo_intento = DATE_ADD(NOW(), INTERVAL ? MINUTE), errores = NULL
@@ -68,7 +71,7 @@ class FacturaElectronicaRepository {
                AND (proximo_intento IS NULL OR proximo_intento <= NOW())`,
             [minutosReserva, id]
         );
-        return result?.affectedRows === undefined ? true : result.affectedRows === 1;
+        return result?.affectedRows === 1;
     }
 
     /**

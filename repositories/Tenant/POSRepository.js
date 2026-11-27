@@ -34,20 +34,158 @@ class POSRepository {
         const itemsVivosPorPedido = await POSRepository.getItemsVivosPorPedidos(tenantId, pedidoIds);
 
         return rows.map(r => {
+            const itemsGuardados = Array.isArray(r.items)
+                ? r.items
+                : typeof r.items === 'string'
+                  ? JSON.parse(r.items || '[]')
+                  : [];
             const tieneItemsVivos = r.pedido_cocina_id && itemsVivosPorPedido.has(r.pedido_cocina_id);
             const items = tieneItemsVivos
-                ? itemsVivosPorPedido.get(r.pedido_cocina_id)
-                : typeof r.items === 'string'
-                  ? JSON.parse(r.items)
-                  : r.items;
+                ? POSRepository._fusionarDescuentosBorrador(itemsVivosPorPedido.get(r.pedido_cocina_id), itemsGuardados)
+                : itemsGuardados;
             const total = tieneItemsVivos
-                ? items.reduce((sum, i) => {
-                      const precioUnitario = (Number(i.precio) || 0) + (Number(i.modificadores_total) || 0);
-                      return sum + i.cantidad * precioUnitario * (1 - (i.descuento_porcentaje || 0) / 100);
-                  }, 0)
+                ? items.reduce((sum, i) => sum + POSRepository._calcularSubtotalItemPOS(i), 0)
                 : Number(r.total) || 0;
             return { ...r, items, total };
         });
+    }
+
+    /**
+     * Calcula el subtotal de una línea con la misma regla de `POS.itemSubtotal` en `pos_core.js`:
+     * el descuento (en valor fijo o porcentaje) aplica sobre `cantidad * precio` base, y luego
+     * se suman los adicionales (`cantidad * modificadores_total`).
+     */
+    static _calcularSubtotalItemPOS(item) {
+        const cantidad = Number(item.cantidad) || 0;
+        const precio = Number(item.precio) || 0;
+        const bruto = cantidad * precio;
+        const descuentoValor = Number(item.descuento_valor) || 0;
+        const descuentoPct = Number(item.descuento_porcentaje) || 0;
+        const base =
+            descuentoValor > 0
+                ? Math.max(0, bruto - descuentoValor)
+                : bruto * (1 - Math.min(100, Math.max(0, descuentoPct)) / 100);
+        const adicionales = cantidad * (Number(item.modificadores_total) || 0);
+        return Math.round((base + adicionales) * 100) / 100;
+    }
+
+    /**
+     * Clave de identidad de una línea del carrito POS para emparejar `pedido_items` vivos
+     * con el snapshot guardado en `pos_borradores.items`.
+     */
+    static _claveLineaPOS(item) {
+        if (item.combo_id) {
+            const firma =
+                item.combo_firma ||
+                (item.selecciones || [])
+                    .map(s => s.opcion_id)
+                    .filter(Boolean)
+                    .sort((a, b) => a - b)
+                    .join(',');
+            return `combo:${item.combo_id}:${firma}`;
+        }
+        const hash =
+            item.modificadores_hash ||
+            (item.modificadores_seleccion || [])
+                .flatMap(s => s.opciones || [])
+                .filter(Boolean)
+                .sort((a, b) => a - b)
+                .join(',') ||
+            '';
+        return `prod:${item.producto_id}:${hash}`;
+    }
+
+    /**
+     * `pedido_items` en cocina no almacena descuentos del POS ni líneas de servicio (`es_servicio`):
+     * se restauran desde el snapshot guardado en `pos_borradores.items`. Un descuento manual cubre
+     * solo las unidades que descontó el cajero; uno automático no se repite si Mesas ya cambió el
+     * precio de la línea (ver SincronizarPrecioPromoService, que deja la promoción dentro del precio).
+     */
+    static _fusionarDescuentosBorrador(itemsVivos, itemsGuardados) {
+        // Sin ítems por cobrar no se devuelve nada: revivir solo los servicios los cobraría otra vez.
+        if (!Array.isArray(itemsGuardados) || itemsGuardados.length === 0 || itemsVivos.length === 0) {
+            return itemsVivos;
+        }
+
+        const lineas = itemsGuardados
+            .filter(g => g && !g.es_servicio)
+            .map(g => ({
+                guardado: g,
+                clave: POSRepository._claveLineaPOS(g),
+                restante: Number(g.cantidad) || 0
+            }));
+        const totalPorProducto = new Map();
+        for (const v of itemsVivos) {
+            totalPorProducto.set(v.producto_id, (totalPorProducto.get(v.producto_id) || 0) + Number(v.cantidad));
+        }
+
+        const fusionados = itemsVivos.map(vivo => {
+            const clave = POSRepository._claveLineaPOS(vivo);
+            const iguales = lineas.filter(l => l.clave === clave);
+            const disponibles = iguales.filter(l => l.restante > 0);
+            const linea =
+                disponibles.find(l => l.restante === Number(vivo.cantidad)) ||
+                disponibles[0] ||
+                // Sin unidades libres, solo una promoción automática se extiende a otra fila.
+                iguales.find(l => !l.guardado.descuento_manual);
+            if (!linea) {
+                return { ...vivo, descuento_valor: 0, descuento_manual: false };
+            }
+            const cubiertas = Math.min(Number(vivo.cantidad) || 0, linea.restante);
+            linea.restante -= cubiertas;
+            return linea.guardado.descuento_manual
+                ? POSRepository._aplicarDescuentoManual(vivo, linea.guardado, cubiertas)
+                : POSRepository._aplicarDescuentoAutomatico(vivo, linea.guardado, totalPorProducto);
+        });
+
+        // Los servicios (ej. domicilio) no van a pedido_items de cocina: se conservan del snapshot.
+        return [...fusionados, ...itemsGuardados.filter(g => g && g.es_servicio)];
+    }
+
+    /** Respeta el precio y el descuento que fijó el cajero, solo sobre las unidades `cubiertas`. */
+    static _aplicarDescuentoManual(vivo, guardado, cubiertas) {
+        const cantidad = Number(vivo.cantidad) || 0;
+        const precio = Number(guardado.precio ?? vivo.precio) || 0;
+        const valorGuardado = Number(guardado.descuento_valor) || 0;
+        let porcentaje = Number(guardado.descuento_porcentaje) || 0;
+        let valor = 0;
+        if (valorGuardado > 0) {
+            valor = (valorGuardado / (Number(guardado.cantidad) || 1)) * cubiertas;
+            porcentaje = 0;
+        } else if (cubiertas < cantidad) {
+            // Un porcentaje afectaría toda la línea: se convierte a valor sobre las unidades cubiertas.
+            valor = (precio * cubiertas * porcentaje) / 100;
+            porcentaje = 0;
+        }
+        return {
+            ...vivo,
+            precio,
+            precio_original: Number(guardado.precio_original ?? precio),
+            descuento_porcentaje: porcentaje,
+            descuento_valor: Math.min(cantidad * precio, Math.round(valor * 100) / 100),
+            descuento_manual: true,
+            promocion_regla: guardado.promocion_regla || null
+        };
+    }
+
+    static _aplicarDescuentoAutomatico(vivo, guardado, totalPorProducto) {
+        const sinDescuento = { ...vivo, descuento_porcentaje: 0, descuento_valor: 0, descuento_manual: false };
+        // Mesas cambió el precio: el precio vivo manda y ya incluye la promoción vigente.
+        if (Math.abs(Number(vivo.precio) - Number(guardado.precio)) > 0.5) {
+            return { ...sinDescuento, promocion_regla: null };
+        }
+        const regla = guardado.promocion_regla || null;
+        if (regla && totalPorProducto.get(vivo.producto_id) < Number(regla.cantidad_minima)) {
+            return { ...sinDescuento, promocion_regla: regla };
+        }
+        const valorUnitario = (Number(guardado.descuento_valor) || 0) / (Number(guardado.cantidad) || 1);
+        const valor = Math.round(valorUnitario * Number(vivo.cantidad) * 100) / 100;
+        return {
+            ...sinDescuento,
+            descuento_porcentaje: valor > 0 ? 0 : Number(guardado.descuento_porcentaje) || 0,
+            descuento_valor: valor,
+            promocion_regla: regla
+        };
     }
 
     /**
