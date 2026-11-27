@@ -362,6 +362,80 @@ describe('SuscripcionService._intentarCobro', () => {
     });
 });
 
+describe('SuscripcionService: cron con una lista de restaurantes desactualizada', () => {
+    const tenant = {
+        id: 31,
+        nombre: 'Doble cron',
+        email: 'c@d.co',
+        plan_id: 1,
+        tamano: 'pequeno',
+        wompi_payment_source_id: 99,
+        intentos_fallidos_pago: 0
+    };
+
+    /** La lista del cron siempre devuelve el tenant, como la que otra instancia ya había leído. */
+    function mockDbConHistorial() {
+        const pagos = [];
+        db.query.mockImplementation(async (sql, params) => {
+            if (sql.includes('WHERE wompi_payment_source_id IS NOT NULL')) {
+                return [[tenant]];
+            }
+            if (sql.includes('FROM tenants WHERE id = ?') && sql.includes('wompi_payment_source_id')) {
+                return [[tenant]];
+            }
+            if (sql.includes("estado = 'pendiente' AND created_at >")) {
+                return [pagos.filter(p => p.estado === 'pendiente')];
+            }
+            if (sql.includes('FROM suscripcion_pagos') && sql.includes('created_at >=')) {
+                return [pagos.slice(0, 1)];
+            }
+            if (sql.includes('INSERT INTO suscripcion_pagos')) {
+                pagos.push({ id: pagos.length + 1, tenant_id: 31, estado: 'pendiente', monto: 79900, ref: params[2] });
+                return [{ affectedRows: 1 }];
+            }
+            if (sql.includes('FROM suscripcion_pagos WHERE wompi_reference')) {
+                return [[{ ...pagos.find(p => p.ref === params[0]) }]];
+            }
+            if (sql.includes('UPDATE suscripcion_pagos SET estado')) {
+                pagos.find(p => p.id === params[3]).estado = params[0];
+                return [{ affectedRows: 1 }];
+            }
+            if (sql.includes('SELECT id, nombre, email, suspendido_por_pago')) {
+                return [[{ ...tenant, suspendido_por_pago: 0, proximo_cobro: '2026-09-01' }]];
+            }
+            return [{ affectedRows: 1 }];
+        });
+        return pagos;
+    }
+
+    beforeEach(() => jest.clearAllMocks());
+
+    it.each(['APPROVED', 'DECLINED'])(
+        'si el primer cobro del día ya terminó (%s), una segunda corrida no vuelve a cobrar',
+        async status => {
+            const pagos = mockDbConHistorial();
+            WompiService.cobrar.mockResolvedValue({ id: 'tx-1', status });
+
+            await SuscripcionService.procesarCobrosDiarios();
+            await SuscripcionService.procesarCobrosDiarios();
+
+            expect(WompiService.cobrar).toHaveBeenCalledTimes(1);
+            expect(pagos).toHaveLength(1);
+        }
+    );
+
+    it('"Cobrar ahora" sigue permitiendo reintentar el mismo día tras un cobro fallido', async () => {
+        const pagos = mockDbConHistorial();
+        WompiService.cobrar.mockResolvedValue({ id: 'tx-1', status: 'DECLINED' });
+
+        await SuscripcionService.cobrarAhora(31);
+        await SuscripcionService.cobrarAhora(31);
+
+        expect(WompiService.cobrar).toHaveBeenCalledTimes(2);
+        expect(pagos).toHaveLength(2);
+    });
+});
+
 describe('SuscripcionService.reconciliarPendientes', () => {
     beforeEach(() => jest.clearAllMocks());
 
