@@ -1,20 +1,30 @@
+const redisBus = require('./RedisBus');
+
 // Tope de entradas: sin él, claves dinámicas (por IP, por filtro JSON, por Idempotency-Key...) hacen crecer
 // el Map sin límite y un pico de tráfico puede agotar el heap de Node. Sobrescribible con CACHE_MAX_ENTRIES.
 const MAX_ENTRADAS_POR_DEFECTO = 5000;
 // Las entradas vencidas solo se borraban al volver a leerlas: las que nadie volvía a pedir quedaban para
 // siempre. Un barrido periódico las elimina.
 const INTERVALO_BARRIDO_MS = 5 * 60 * 1000;
+const CACHE_INVALIDATE_TOPIC = 'cache:invalidate';
 
 class CacheService {
     /**
-     * @param {{maxEntradas?: number, intervaloBarridoMs?: number}} [opciones]
+     * @param {{maxEntradas?: number, intervaloBarridoMs?: number, bus?: import('./RedisBus').RedisBus|null}} [opciones]
      */
-    constructor({ maxEntradas, intervaloBarridoMs = INTERVALO_BARRIDO_MS } = {}) {
+    constructor({ maxEntradas, intervaloBarridoMs = INTERVALO_BARRIDO_MS, bus = null } = {}) {
         // Map conserva el orden de inserción: la primera clave es la usada hace más tiempo (LRU)
         this.cache = new Map();
         this.enVuelo = new Map();
+        this.bus = bus;
         const deEntorno = Number.parseInt(process.env.CACHE_MAX_ENTRIES, 10);
         this.maxEntradas = maxEntradas || (deEntorno > 0 ? deEntorno : MAX_ENTRADAS_POR_DEFECTO);
+
+        if (this.bus && typeof this.bus.subscribeTopic === 'function') {
+            this._unsubscribeBus = this.bus.subscribeTopic(CACHE_INVALIDATE_TOPIC, payload => {
+                this._aplicarInvalidacionRemota(payload);
+            });
+        }
 
         if (intervaloBarridoMs > 0) {
             // unref: el barrido no debe impedir que el proceso (o los tests) terminen
@@ -22,6 +32,23 @@ class CacheService {
             if (typeof this._barrido.unref === 'function') {
                 this._barrido.unref();
             }
+        }
+    }
+
+    /**
+     * Aplica en la caché L1 local una invalidación originada en otra réplica sin re-publicarla.
+     * @param {{ op?: string, key?: string, prefix?: string }} payload
+     */
+    _aplicarInvalidacionRemota(payload) {
+        if (!payload || typeof payload.op !== 'string') {
+            return;
+        }
+        if (payload.op === 'delete' && typeof payload.key === 'string') {
+            this.delete(payload.key, { localOnly: true });
+        } else if (payload.op === 'deleteByPrefix' && typeof payload.prefix === 'string') {
+            this.deleteByPrefix(payload.prefix, { localOnly: true });
+        } else if (payload.op === 'clear') {
+            this.clear({ localOnly: true });
         }
     }
 
@@ -115,32 +142,44 @@ class CacheService {
     }
 
     /**
-     * Elimina un elemento específico de la caché.
+     * Elimina un elemento específico de la caché L1 y notifica a las demás réplicas.
      * @param {string} key - Clave del elemento
+     * @param {{ localOnly?: boolean }} [opciones]
      */
-    delete(key) {
+    delete(key, { localOnly = false } = {}) {
         this.cache.delete(key);
+        if (!localOnly && this.bus) {
+            this.bus.publish(CACHE_INVALIDATE_TOPIC, { op: 'delete', key });
+        }
     }
 
     /**
-     * Elimina elementos de la caché que coinciden con un prefijo.
+     * Elimina elementos de la caché que coinciden con un prefijo y notifica a las demás réplicas.
      * @param {string} prefix - Prefijo de las claves a eliminar
+     * @param {{ localOnly?: boolean }} [opciones]
      */
-    deleteByPrefix(prefix) {
+    deleteByPrefix(prefix, { localOnly = false } = {}) {
         for (const key of this.cache.keys()) {
             if (key.startsWith(prefix)) {
                 this.cache.delete(key);
             }
         }
+        if (!localOnly && this.bus) {
+            this.bus.publish(CACHE_INVALIDATE_TOPIC, { op: 'deleteByPrefix', prefix });
+        }
     }
 
     /**
-     * Limpia por completo la caché.
+     * Limpia por completo la caché L1 y notifica a las demás réplicas.
+     * @param {{ localOnly?: boolean }} [opciones]
      */
-    clear() {
+    clear({ localOnly = false } = {}) {
         this.cache.clear();
+        if (!localOnly && this.bus) {
+            this.bus.publish(CACHE_INVALIDATE_TOPIC, { op: 'clear' });
+        }
     }
 }
 
-module.exports = new CacheService();
+module.exports = new CacheService({ bus: redisBus });
 module.exports.CacheService = CacheService; // para tests con otro tope
