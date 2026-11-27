@@ -72,6 +72,7 @@ class FacturarPedidoService {
                 montoPendiente,
                 subtotalFactura,
                 impuestosFactura,
+                descuentoFactura,
                 lineasFactura,
                 montoServiciosExternos
             } = FacturarPedidoService._procesarLineasFactura(
@@ -124,7 +125,7 @@ class FacturarPedidoService {
                 montoEfectivo > 0 && efectivoRecibidoNum >= totalConPropina ? efectivoRecibidoNum : null;
 
             const [facturaInsert] = await connection.query(
-                `INSERT INTO facturas (tenant_id, numero, cliente_id, total, forma_pago, monto_efectivo, monto_transferencia, efectivo_recibido, monto_bono, propina, fecha, caja_sesion_id, subtotal, total_impuestos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                `INSERT INTO facturas (tenant_id, numero, cliente_id, total, forma_pago, monto_efectivo, monto_transferencia, efectivo_recibido, monto_bono, propina, fecha, caja_sesion_id, subtotal, total_impuestos, descuento) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     tenantId,
                     numeroFactura,
@@ -139,7 +140,8 @@ class FacturarPedidoService {
                     fechaEmisionUtc,
                     cajaSesionId,
                     Math.round(subtotalFactura * 100) / 100,
-                    Math.round(impuestosFactura * 100) / 100
+                    Math.round(impuestosFactura * 100) / 100,
+                    Math.round(descuentoFactura * 100) / 100
                 ]
             );
             const facturaId = facturaInsert.insertId;
@@ -332,6 +334,7 @@ class FacturarPedidoService {
         let montoPendiente = 0;
         let subtotalFactura = 0;
         let impuestosFactura = 0;
+        let descuentoFactura = 0;
         // Servicios externos: se compensan SIEMPRE con una salida de caja en
         // efectivo (al domiciliario se le paga de la gaveta), sin importar cómo
         // pagó el cliente la factura.
@@ -360,6 +363,9 @@ class FacturarPedidoService {
             }
             const precioUnitFactura =
                 cant > 0 && subtotal !== bruto ? Math.round((subtotal / cant) * 100) / 100 : precioUnit;
+            if (bruto > subtotal) {
+                descuentoFactura += Math.round((bruto - subtotal) * 100) / 100;
+            }
             total += subtotal;
 
             if (i.pagado) {
@@ -411,6 +417,7 @@ class FacturarPedidoService {
             montoPendiente,
             subtotalFactura,
             impuestosFactura,
+            descuentoFactura: Math.round(descuentoFactura * 100) / 100,
             lineasFactura,
             montoServiciosExternos: Math.round(montoServiciosExternos * 100) / 100
         };
