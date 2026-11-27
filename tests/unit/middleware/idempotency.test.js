@@ -10,13 +10,25 @@ function crearReq({ method = 'POST', url = '/api/facturas', token, key = 'k1', c
 }
 
 function crearRes() {
+    const listeners = {};
     const res = { statusCode: 200, headers: {} };
     res.status = jest.fn(c => {
         res.statusCode = c;
         return res;
     });
-    res.setHeader = jest.fn();
-    res.getHeader = jest.fn();
+    res.setHeader = jest.fn((k, v) => {
+        res.headers[String(k).toLowerCase()] = v;
+    });
+    res.getHeader = jest.fn(k => res.headers[String(k).toLowerCase()]);
+    res.on = jest.fn((evt, fn) => {
+        listeners[evt] = listeners[evt] || [];
+        listeners[evt].push(fn);
+        return res;
+    });
+    res.emit = evt => {
+        (listeners[evt] || []).forEach(fn => fn());
+    };
+    res.end = jest.fn(() => res);
     res.json = jest.fn(() => res);
     res.send = jest.fn(() => res);
     return res;
@@ -71,5 +83,47 @@ describe('idempotency middleware', () => {
         expect(b.next).toHaveBeenCalled();
         const w = ejecutar(crearReq({ url: '/webhooks/wompi' }));
         expect(w.next).toHaveBeenCalled();
+    });
+
+    it('rechaza con 400 claves Idempotency-Key de más de 128 caracteres', () => {
+        const claveLarga = 'k'.repeat(129);
+        const { res, next } = ejecutar(crearReq({ token: 'tokA', key: claveLarga }));
+        expect(next).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json).toHaveBeenCalledWith(
+            expect.objectContaining({ error: expect.stringMatching(/128 caracteres/) })
+        );
+    });
+
+    it('conserva el bloqueo si el cliente se desconecta mientras la petición sigue en curso', () => {
+        const a = ejecutar(crearReq({ token: 'tokA', key: 'k-abort' }));
+        a.res.emit('close');
+
+        const reintento = ejecutar(crearReq({ token: 'tokA', key: 'k-abort' }));
+        expect(reintento.next).not.toHaveBeenCalled();
+        expect(reintento.res.status).toHaveBeenCalledWith(409);
+
+        // Cuando el handler original termina, el reintento recibe la respuesta ya guardada
+        a.res.json({ id: 1 });
+        const posterior = ejecutar(crearReq({ token: 'tokA', key: 'k-abort' }));
+        expect(posterior.next).not.toHaveBeenCalled();
+        expect(posterior.res.json).toHaveBeenCalledWith({ id: 1 });
+    });
+
+    it('libera el bloqueo si la respuesta termina con res.end() (ej. res.redirect)', () => {
+        const a = ejecutar(crearReq({ token: 'tokA', key: 'k-end' }));
+        a.res.end();
+
+        const b = ejecutar(crearReq({ token: 'tokA', key: 'k-end' }));
+        expect(b.next).toHaveBeenCalled();
+    });
+
+    it('nunca cachea respuestas HTML enviadas con res.send (ej. res.render)', () => {
+        const a = ejecutar(crearReq({ token: 'tokA', key: 'k-html' }));
+        a.res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        a.res.send('<!DOCTYPE html><html><body>Error en formulario</body></html>');
+
+        const b = ejecutar(crearReq({ token: 'tokA', key: 'k-html' }));
+        expect(b.next).toHaveBeenCalledTimes(1);
     });
 });
