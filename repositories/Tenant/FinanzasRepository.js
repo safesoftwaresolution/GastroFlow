@@ -8,10 +8,15 @@
  */
 
 const db = require('../../config/database');
-const { SQL_COLOMBIA, hoyColombia, toFechaDia } = require('../../utils/dateHelpers');
+const { hoyColombia, toFechaDia } = require('../../utils/dateHelpers');
 
-/** Día efectivo (Colombia) de un movimiento. */
-const FECHA_MOV = `COALESCE(fecha_movimiento, ${SQL_COLOMBIA.dia('created_at')})`;
+/**
+ * Día efectivo (Colombia) de un movimiento.
+ * La migración 120 rellenó `fecha_movimiento` en todas las filas históricas e indexó `(tenant_id, fecha_movimiento)`,
+ * y toda inserción (FinanzasRepository y CajaRepository) guarda siempre `fecha_movimiento`. Filtrar directo sobre
+ * la columna permite a MySQL usar `idx_caja_mov_fecha` (un `COALESCE(...)` en el WHERE desactiva el índice).
+ */
+const FECHA_MOV = 'fecha_movimiento';
 
 class FinanzasRepository {
     /**
