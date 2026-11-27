@@ -7,6 +7,7 @@ const ModificadorService = require('../Tenant/ModificadorService'); // Toppings/
 const PromocionService = require('../Tenant/PromocionService');
 const ComboArmableService = require('../Tenant/ComboArmableService'); // Combos armables
 const ComboVentaRepository = require('../../repositories/Tenant/ComboVentaRepository');
+const { sesionQRVencida } = require('../../utils/sesionQR');
 const MAX_ITEMS_PEDIDO_QR = 50;
 const MAX_CANTIDAD_ITEM_QR = 99;
 
@@ -58,14 +59,15 @@ class PedidoQRService {
                 throw Object.assign(new Error('Tu sesión ha expirado o el código QR ya no es válido para esta mesa. Por favor, escanea el código nuevamente.'), { status: 403 });
             }
 
-            // Si han pasado más de 2 horas desde el primer escaneo/actividad y la mesa sigue ocupada, invalidar por tiempo
-            if (mesa.last_qr_activity) {
-                const diffHoras = (Date.now() - new Date(mesa.last_qr_activity).getTime()) / (1000 * 60 * 60);
-                if (diffHoras > 2) {
-                    // Limpiar sesión vieja para forzar re-escaneo
-                    await connection.query('UPDATE mesas SET qr_session_id = NULL, last_qr_activity = NULL WHERE id = ?', [mesa.id]);
-                    throw Object.assign(new Error('La sesión de esta mesa ha expirado por inactividad. Por favor, escanea el código nuevamente.'), { status: 403 });
-                }
+            // Si pasaron más de 2 horas sin actividad, invalidar la sesión para forzar un nuevo escaneo.
+            if (sesionQRVencida(mesa.last_qr_activity)) {
+                await connection.query(
+                    'UPDATE mesas SET qr_session_id = NULL, last_qr_activity = NULL WHERE id = ? AND qr_session_id = ?',
+                    [mesa.id, mesa.qr_session_id]
+                );
+                // Se confirma antes de rechazar: el rollback del catch desharía la limpieza.
+                await connection.commit();
+                throw Object.assign(new Error('La sesión de esta mesa ha expirado por inactividad. Por favor, escanea el código nuevamente.'), { status: 403 });
             }
 
             if (!mesa.activo) {

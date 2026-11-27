@@ -17,7 +17,13 @@ describe('PedidoQRService.procesarPedido: validación y sesión', () => {
     let conn;
     beforeEach(() => {
         jest.clearAllMocks();
-        conn = { beginTransaction: jest.fn(), rollback: jest.fn(), release: jest.fn(), query: jest.fn() };
+        conn = {
+            beginTransaction: jest.fn(),
+            commit: jest.fn(),
+            rollback: jest.fn(),
+            release: jest.fn(),
+            query: jest.fn()
+        };
         db.getConnection.mockResolvedValue(conn);
     });
 
@@ -49,5 +55,22 @@ describe('PedidoQRService.procesarPedido: validación y sesión', () => {
         await expect(
             PedidoQRService.procesarPedido('tok', [item], null, '1.1.1.1', { qr_session_5: 'otra' })
         ).rejects.toMatchObject({ status: 403 });
+    });
+
+    test('la sesión vencida se borra de forma definitiva: el rechazo no deshace la limpieza', async () => {
+        const hace3Horas = new Date(Date.now() - 3 * 60 * 60 * 1000);
+        conn.query
+            .mockResolvedValueOnce([
+                [{ id: 5, tenant_id: 1, qr_session_id: 'abc', last_qr_activity: hace3Horas, activo: 1 }]
+            ])
+            .mockResolvedValueOnce([{ affectedRows: 1 }]);
+
+        await expect(
+            PedidoQRService.procesarPedido('tok', [item], null, '1.1.1.1', { qr_session_5: 'abc' })
+        ).rejects.toMatchObject({ status: 403 });
+
+        expect(conn.query.mock.calls[1][0]).toMatch(/SET qr_session_id = NULL/);
+        expect(conn.commit).toHaveBeenCalled();
+        expect(conn.commit.mock.invocationCallOrder[0]).toBeGreaterThan(conn.query.mock.invocationCallOrder[1]);
     });
 });
