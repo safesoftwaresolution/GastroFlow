@@ -514,6 +514,25 @@ describe('FacturarPedidoService', () => {
             expect(orden).toEqual(['finanzas', 'inventario', 'commit']);
         });
 
+        it('el ingreso queda a nombre de quien cobra la mesa, no del dueño del turno de caja', async () => {
+            prepararMesa();
+
+            await FacturarPedidoService.execute({
+                tenantId: 1,
+                pedidoId: 10,
+                cliente_id: 1,
+                forma_pago: 'efectivo',
+                descuentosMap: {},
+                propinaBody: 0,
+                usuarioId: 42
+            });
+
+            expect(FinanzasService.registrarIngresoVenta).toHaveBeenCalledWith(
+                1,
+                expect.objectContaining({ factura_id: 100, usuario_id: 42 })
+            );
+        });
+
         it('si falla el ingreso en finanzas se revierte la venta: rollback, sin commit y sin evento billed', async () => {
             prepararMesa();
             FinanzasService.registrarIngresoVenta.mockRejectedValueOnce(new Error('finanzas caída'));

@@ -245,7 +245,7 @@ class FacturarPedidoService {
                 facturaId,
                 lineas: lineasFactura,
                 total: totalConPropina,
-                usuarioId: null
+                usuarioId
             });
 
             await connection.commit();
