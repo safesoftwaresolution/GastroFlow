@@ -1,6 +1,5 @@
 const db = require('../../config/database');
 const NumeracionRepository = require('../../repositories/Tenant/NumeracionRepository');
-const MenuQRRepository = require('../../repositories/Public/MenuQRRepository');
 const RealtimeEvents = require('../Shared/RealtimeEvents');
 const InventarioService = require('../Tenant/InventarioService'); // Para validación de stock
 const ModificadorService = require('../Tenant/ModificadorService'); // Toppings/modificadores
@@ -35,12 +34,14 @@ class PedidoQRService {
         try {
             await connection.beginTransaction();
 
-            // 1. Encontrar y validar mesa y tenant
+            // 1. Encontrar y validar mesa y tenant bloqueando la fila (FOR UPDATE):
+            // serializa pedidos simultáneos desde varios teléfonos en la misma mesa (o frente al mesero).
             const [mesas] = await connection.query(
                 `SELECT m.id, m.tenant_id, m.numero, m.qr_session_id, m.last_qr_activity, t.activo 
                  FROM mesas m 
                  JOIN tenants t ON m.tenant_id = t.id 
-                 WHERE m.qr_token = ? AND m.tipo = 'fisica'`, 
+                 WHERE m.qr_token = ? AND m.tipo = 'fisica'
+                 FOR UPDATE`,
                 [qrToken]
             );
 
@@ -98,10 +99,10 @@ class PedidoQRService {
             const productosMap = new Map();
             productosDb.forEach(p => productosMap.set(Number(p.id), p));
 
-            // 3. Buscar si hay pedido abierto en esa mesa
+            // 3. Buscar si hay pedido abierto en esa mesa (con FOR UPDATE para no pisar el total entre envíos concurrentes)
             const [existentes] = await connection.query(
-                `SELECT id, total, numero FROM pedidos WHERE mesa_id = ? AND estado NOT IN ('cerrado','cancelado') LIMIT 1`,
-                [mesaId]
+                `SELECT id, total, numero FROM pedidos WHERE mesa_id = ? AND tenant_id = ? AND estado NOT IN ('cerrado','cancelado') LIMIT 1 FOR UPDATE`,
+                [mesaId, tenantId]
             );
 
             let pedidoId;
@@ -209,6 +210,7 @@ class PedidoQRService {
                 // Validación de stock (Soft validation, registramos warning si no hay)
                 const check = await InventarioService.checkStockParaProducto(tenantId, prod.id, cantidad);
                 if (!check.ok) {
+                    // eslint-disable-next-line no-console
                     console.warn(`[Menu QR] Venta sin stock suficiente: Producto ID ${prod.id} en Tenant ${tenantId}`);
                 }
 
@@ -292,6 +294,7 @@ class PedidoQRService {
         // Validación de stock blanda, igual que con los productos: solo se registra el aviso.
         const check = await InventarioService.checkStockParaSelecciones(tenantId, combo.selecciones, cantidad);
         if (!check.ok) {
+            // eslint-disable-next-line no-console
             console.warn(`[Menu QR] Combo vendido sin stock suficiente: Combo ID ${combo.combo_id} en Tenant ${tenantId}`);
         }
 
