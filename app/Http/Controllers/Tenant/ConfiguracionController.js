@@ -1,6 +1,7 @@
 const ConfiguracionService = require('../../../../services/Tenant/ConfiguracionService');
 const AlertasService = require('../../../../services/Tenant/AlertasService');
 const BrochureService = require('../../../../services/Tenant/BrochureService');
+const { responderError } = require('../../../../utils/errors');
 
 class ConfiguracionController {
     // GET /configuracion
@@ -200,8 +201,7 @@ class ConfiguracionController {
                 isPreview: true
             });
         } catch (error) {
-            console.error('Error al generar vista previa:', error);
-            res.status(500).json({ error: error.message || 'Error al generar vista previa' });
+            responderError(res, error, 'Error al generar vista previa');
         }
     }
 }

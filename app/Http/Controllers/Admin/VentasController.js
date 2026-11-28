@@ -2,6 +2,7 @@ const TenantService = require('../../../../services/Admin/TenantService');
 const VentaService = require('../../../../services/Tenant/VentaService');
 const FacturaRepository = require('../../../../repositories/Tenant/FacturaRepository');
 const { toFechaISOUtc } = require('../../../../utils/dateHelpers');
+const { responderError } = require('../../../../utils/errors');
 
 const PAGE_SIZE = 25;
 const FORMAS_PAGO_FILTRO = ['efectivo', 'transferencia'];
@@ -71,8 +72,7 @@ class VentasController {
             }
             res.json({ success: true, message: 'Venta eliminada correctamente' });
         } catch (error) {
-            console.error('Error al eliminar venta:', error);
-            res.status(500).json({ error: error.message || 'Error al eliminar' });
+            responderError(res, error, 'Error al eliminar la venta');
         }
     }
 
@@ -162,8 +162,7 @@ class VentasController {
             }
             res.json({ success: true, message: 'Venta actualizada correctamente' });
         } catch (error) {
-            console.error('Error al actualizar venta:', error);
-            res.status(500).json({ error: error.message || 'Error al actualizar' });
+            responderError(res, error, 'Error al actualizar la venta');
         }
     }
 }

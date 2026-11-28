@@ -1,6 +1,7 @@
 const ComboArmableService = require('../../../../services/Tenant/ComboArmableService');
 const ProductRepository = require('../../../../repositories/Tenant/ProductRepository');
 const EstacionRepository = require('../../../../repositories/Tenant/EstacionRepository');
+const { responderError } = require('../../../../utils/errors');
 
 // Editor de combos armables ("arma tu combo"). Convive con /combos (combos fijos como producto)
 // hasta que Mesas/POS/QR vendan con el modelo nuevo.
@@ -38,7 +39,7 @@ class CombosArmablesController {
         try {
             res.json(await ComboArmableService.listarParaVenta(req.tenant?.id));
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar combos para la venta');
         }
     }
 

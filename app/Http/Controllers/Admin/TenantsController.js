@@ -339,7 +339,8 @@ class TenantsController {
             const result = await CategoryService.seedDefaultCategories(tenantId, tipoNegocio);
             return res.json({ message: 'Categorías creadas', inserted: result.inserted });
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            const { responderError } = require('../../../../utils/errors');
+            responderError(res, error, 'Error al crear categorías predeterminadas');
         }
     }
 

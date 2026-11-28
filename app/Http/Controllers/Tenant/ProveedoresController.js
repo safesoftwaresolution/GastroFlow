@@ -87,7 +87,7 @@ class ProveedoresController {
             );
             res.json(facturas);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar las facturas del proveedor');
         }
     }
 
@@ -236,7 +236,7 @@ class ProveedoresController {
             );
             res.json(history);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al obtener el historial de costos');
         }
     }
 }
