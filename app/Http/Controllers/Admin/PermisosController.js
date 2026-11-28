@@ -1,5 +1,6 @@
 const PermisoRepository = require('../../../../repositories/Admin/PermisoRepository');
 const TenantService = require('../../../../services/Admin/TenantService');
+const { responderError } = require('../../../../utils/errors');
 
 class PermisosController {
     // GET /admin/permisos
@@ -42,8 +43,7 @@ class PermisosController {
             const usuarios = await PermisoRepository.getUsuariosByTenantId(tenantId);
             res.json({ usuarios });
         } catch (error) {
-            console.error('Error al listar usuarios:', error);
-            res.status(500).json({ error: error.message || 'Error' });
+            responderError(res, error, 'Error al listar usuarios');
         }
     }
 
@@ -57,8 +57,7 @@ class PermisosController {
             const permisoIds = await PermisoRepository.getEffectivePermisoIdsByUser(userId);
             res.json({ permiso_ids: permisoIds });
         } catch (error) {
-            console.error('Error al cargar permisos del usuario:', error);
-            res.status(500).json({ error: error.message || 'Error' });
+            responderError(res, error, 'Error al cargar permisos del usuario');
         }
     }
 
@@ -75,8 +74,7 @@ class PermisosController {
             await PermisoRepository.setPermisosForUser(userId, permisoIds);
             res.json({ success: true, message: 'Permisos guardados. Los cambios se aplican al instante.' });
         } catch (error) {
-            console.error('Error al actualizar permisos del usuario:', error);
-            res.status(500).json({ error: error.message || 'Error al actualizar' });
+            responderError(res, error, 'Error al actualizar permisos del usuario');
         }
     }
 }

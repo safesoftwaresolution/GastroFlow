@@ -2,6 +2,7 @@ const StatsService = require('../../../../services/Tenant/StatsService');
 const StatsRepository = require('../../../../repositories/Tenant/StatsRepository');
 const ReporteMensualService = require('../../../../services/Tenant/ReporteMensualService');
 const EventoRepository = require('../../../../repositories/Tenant/EventoRepository');
+const { responderError } = require('../../../../utils/errors');
 
 class DashboardController {
     // GET /dashboard
@@ -87,8 +88,7 @@ class DashboardController {
             const result = await ReporteMensualService.generarYEnviar(req.tenant, { testMesActual: true, testEmail });
             res.json({ success: true, message: 'Reporte generado y enviado con éxito', result });
         } catch (error) {
-            console.error('Error al generar reporte mensual de prueba:', error);
-            res.status(500).json({ error: 'Error al generar reporte mensual: ' + error.message });
+            responderError(res, error, 'Error al generar reporte mensual');
         }
     }
 }

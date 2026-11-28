@@ -3,6 +3,7 @@ const StatsService = require('../../../../services/Tenant/StatsService');
 const ReporteMensualService = require('../../../../services/Tenant/ReporteMensualService');
 const CrecimientoStatsService = require('../../../../services/Tenant/CrecimientoStatsService');
 const { sanitizarColores } = require('../../../../utils/colorAcento');
+const logger = require('../../../../utils/logger');
 
 const PERIODOS_VALIDOS = [7, 30, 90, 180, 365];
 
@@ -81,8 +82,8 @@ class PerfilController {
                     'Perfil actualizado correctamente. Los cambios se mantendrán incluso después de nuevos deploys.'
             });
         } catch (error) {
-            console.error('Error actualizando perfil:', error);
-            res.status(500).json({ success: false, message: error.message });
+            logger.error('Error actualizando perfil:', { error: error.message });
+            res.status(500).json({ success: false, message: 'Error al actualizar el perfil' });
         }
     }
 
@@ -136,8 +137,8 @@ class PerfilController {
                 fileName: historico ? 'Reporte_Historico.pdf' : `Reporte_${mes || 'Actual'}_${anio || ''}.pdf`
             });
         } catch (error) {
-            console.error('Error enviando reporte de prueba:', error);
-            res.status(500).json({ success: false, message: 'Error enviando reporte: ' + error.message });
+            logger.error('Error enviando reporte de prueba:', { error: error.message });
+            res.status(500).json({ success: false, message: 'Error enviando el reporte' });
         }
     }
 }
