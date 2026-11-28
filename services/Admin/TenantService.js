@@ -36,6 +36,10 @@ class TenantService {
         return TenantStatsService.getDashboardStats();
     }
 
+    static async getLiveStats() {
+        return TenantStatsService.getLiveStats();
+    }
+
     static async getCrecimientoStats(options) {
         return CrecimientoStatsService.getCrecimientoStats(options);
     }

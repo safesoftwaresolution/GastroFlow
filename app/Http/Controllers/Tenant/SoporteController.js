@@ -1,31 +1,10 @@
-const db = require('../../../../config/database');
-const JobQueueRepository = require('../../../../repositories/Shared/JobQueueRepository');
+const SoporteService = require('../../../../services/Shared/SoporteService');
 const logger = require('../../../../utils/logger');
-
-function escapeHtml(str) {
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#x27;');
-}
 
 class SoporteController {
     static async index(req, res) {
         try {
-            const tenantId = req.tenant.id;
-            const usuarioId = req.user.id;
-
-            // Get user's previous tickets
-            const [tickets] = await db.query(
-                `
-                SELECT * FROM soporte_tickets 
-                WHERE tenant_id = ? AND usuario_id = ? 
-                ORDER BY created_at DESC
-            `,
-                [tenantId, usuarioId]
-            );
+            const tickets = await SoporteService.listarPorUsuario(req.tenant.id, req.user.id);
 
             res.render('soporte/index', {
                 tenant: req.tenant,
@@ -41,48 +20,14 @@ class SoporteController {
 
     static async enviar(req, res) {
         try {
-            const tenantId = req.tenant.id;
-            const usuarioId = req.user.id;
             const { tipo, descripcion } = req.body;
 
-            // Save to DB
-            const [result] = await db.query(
-                `
-                INSERT INTO soporte_tickets (tenant_id, usuario_id, tipo, descripcion, estado)
-                VALUES (?, ?, ?, ?, 'abierto')
-            `,
-                [tenantId, usuarioId, tipo, descripcion]
-            );
-
-            // Try to get superadmin emails or configuration. For now we use env variable or default email
-            const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER || 'admin@sistema-restaurante.com';
-
-            // Send Email
-            const htmlEmail = `
-                <h2>Nuevo Ticket de Soporte</h2>
-                <p><strong>Tenant:</strong> ${escapeHtml(req.tenant.nombre)} (ID: ${tenantId})</p>
-                <p><strong>Usuario:</strong> ${escapeHtml(req.user.nombre_completo || req.user.username)} (ID: ${usuarioId})</p>
-                <p><strong>Tipo:</strong> ${escapeHtml(tipo)}</p>
-                <p><strong>Descripción:</strong></p>
-                <blockquote style="background: #f9f9f9; padding: 15px; border-left: 5px solid #007bff;">${escapeHtml(descripcion)}</blockquote>
-                <p>Inicia sesión en el panel SuperAdmin para responder.</p>
-            `;
-
-            // Encolado async (job_queue): el envío de email no debe bloquear la
-            // respuesta al usuario ni depender de que el SMTP responda a tiempo.
-            try {
-                await JobQueueRepository.encolar(
-                    'email_soporte',
-                    {
-                        to: adminEmail,
-                        subject: `Nuevo Ticket: [${tipo.toUpperCase()}] de ${req.tenant.nombre}`,
-                        html: htmlEmail
-                    },
-                    tenantId
-                );
-            } catch (mailError) {
-                logger.warn('Error encolando email de soporte (el ticket se guardó)', { error: mailError.message });
-            }
+            await SoporteService.crearTicket({
+                tenant: req.tenant,
+                user: req.user,
+                tipo,
+                descripcion
+            });
 
             res.json({ success: true, message: 'Ticket de soporte enviado correctamente. Te contactaremos pronto.' });
         } catch (error) {

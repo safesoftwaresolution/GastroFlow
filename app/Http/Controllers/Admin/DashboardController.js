@@ -1,8 +1,6 @@
 const TenantService = require('../../../../services/Admin/TenantService');
-const db = require('../../../../config/database');
-const { SQL_COLOMBIA, hoyColombia } = require('../../../../utils/dateHelpers');
-const cacheService = require('../../../../services/Shared/CacheService');
 const RealtimeEvents = require('../../../../services/Shared/RealtimeEvents');
+const logger = require('../../../../utils/logger');
 
 class DashboardController {
     // GET /admin/dashboard
@@ -14,7 +12,7 @@ class DashboardController {
                 stats
             });
         } catch (error) {
-            console.error('Error al cargar dashboard superadmin:', error);
+            logger.error('Error al cargar dashboard superadmin:', { error: error.message });
             res.status(500).render('errors/internal', { error });
         }
     }
@@ -22,63 +20,18 @@ class DashboardController {
     // GET /admin/dashboard/live-stats
     static async getLiveStats(req, res) {
         try {
-            const hoy = hoyColombia();
-
-            const [ventasHoyRows] = await db.query(
-                `
-                SELECT t.nombre AS tenant_nombre, 
-                       COALESCE(SUM(f.total), 0) AS total, 
-                       COUNT(f.id) AS facturas
-                FROM tenants t
-                LEFT JOIN facturas f ON f.tenant_id = t.id
-                    AND f.evento_aparte = 0
-                    -- Rango sobre la columna (usa idx_facturas_tenant_fecha) en vez de
-                    -- comparar DATE(CONVERT_TZ(f.fecha...)), que evaluaba la función en
-                    -- cada factura de todos los tenants. Mismo resultado: se
-                    -- convierten los límites del día Colombia a UTC.
-                    AND f.fecha >= ${SQL_COLOMBIA.desdeDia()}
-                    AND f.fecha < ${SQL_COLOMBIA.hastaDia()}
-                WHERE t.activo = 1
-                GROUP BY t.id, t.nombre
-                ORDER BY total DESC
-            `,
-                [hoy, hoy]
-            );
-
-            const ventasHoyPorTenant = ventasHoyRows.map(r => ({
-                nombre: r.tenant_nombre,
-                total: parseFloat(r.total || 0),
-                facturas: parseInt(r.facturas || 0, 10)
-            }));
-
-            const ventasHoyTotalGlobal = ventasHoyPorTenant.reduce((sum, v) => sum + v.total, 0);
-
-            // Resumen global histórico: recorre toda la tabla facturas, así que se
-            // cachea 5 min -- es un total acumulado, no necesita segundo a segundo.
-            let factRow = cacheService.get('admin_live_totales_facturas');
-            if (!factRow) {
-                [[factRow]] = await db.query('SELECT COUNT(*) AS cnt, COALESCE(SUM(total),0) AS monto FROM facturas');
-                cacheService.set('admin_live_totales_facturas', factRow, 300);
-            }
-
+            const stats = await TenantService.getLiveStats();
             res.json({
                 ok: true,
-                hoyColombia: hoy,
-                ventasHoyPorTenant,
-                ventasHoyTotalGlobal,
-                totalFacturas: parseInt(factRow.cnt || 0, 10),
-                totalVentasMonto: parseFloat(factRow.monto || 0)
+                ...stats
             });
         } catch (error) {
-            console.error('Error en live-stats:', error);
+            logger.error('Error en live-stats:', { error: error.message });
             res.status(500).json({ ok: false, error: 'Error al obtener estadísticas en vivo' });
         }
     }
 
     // GET /admin/dashboard/live-stream (SSE)
-    // Avisa al panel del superadmin cada vez que cualquier tenant registra una
-    // venta, para que refresque live-stats solo cuando hay algo nuevo (en vez de
-    // consultar cada 60 s). No manda datos de ventas, solo el aviso.
     static liveStream(req, res) {
         res.setHeader('Content-Type', 'text/event-stream');
         res.setHeader('Cache-Control', 'no-cache');
