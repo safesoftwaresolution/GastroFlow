@@ -18,11 +18,17 @@ const app = require('./app');
 const db = require('./config/database');
 const { createRequiredDirectories } = require('./config/setup');
 const { runBackgroundJobs } = require('./config/bootstrap');
+const RealtimeEvents = require('./services/Shared/RealtimeEvents');
+const redisBus = require('./services/Shared/RedisBus');
 const logger = require('./utils/logger');
 
 const PORT = process.env.PORT || 3000;
 // En modo escritorio (Electron) el servidor solo debe ser visible desde este equipo, no desde la LAN.
 const HOST = process.env.HOST || '0.0.0.0';
+const SHUTDOWN_TIMEOUT_MS = Number.parseInt(process.env.SHUTDOWN_TIMEOUT_MS, 10) || 10000;
+
+let activeServer = null;
+let shuttingDown = false;
 
 async function startServer() {
     try {
@@ -37,6 +43,7 @@ async function startServer() {
             logger.info(`Servidor iniciado`, { port: PORT, env: process.env.NODE_ENV || 'development' });
             await runBackgroundJobs();
         });
+        activeServer = server;
 
         server.on('error', error => {
             const message =
@@ -45,8 +52,70 @@ async function startServer() {
                     : `Error al iniciar el servidor: ${error.message}`;
             fatalExit(message, { port: PORT, error: error.message });
         });
+
+        return server;
     } catch (err) {
         fatalExit('Error fatal al iniciar el sistema', { error: err.message, stack: err.stack });
+    }
+}
+
+/**
+ * Apagado controlado (Graceful Shutdown) ante SIGTERM / SIGINT (p. ej. deploy en Railway).
+ * 1. Cierra conexiones SSE abiertas para que no retengan `server.close` indefinidamente.
+ * 2. Deja de aceptar conexiones nuevas y espera a que terminen las peticiones HTTP en vuelo.
+ * 3. Cierra RedisBus y el pool de MySQL antes de terminar el proceso.
+ */
+async function gracefulShutdown(signal, { exitProcess = true, timeoutMs = SHUTDOWN_TIMEOUT_MS } = {}) {
+    if (shuttingDown) {
+        return;
+    }
+    shuttingDown = true;
+    logger.info(`Recibida señal ${signal}. Iniciando apagado controlado...`);
+
+    const forceTimer = setTimeout(() => {
+        logger.warn('Tiempo de espera de apagado agotado; forzando salida');
+        if (exitProcess) {
+            process.exit(1);
+        }
+    }, timeoutMs);
+    if (typeof forceTimer.unref === 'function') {
+        forceTimer.unref();
+    }
+
+    try {
+        // Notificar a NotificationController para cerrar streams SSE activos
+        RealtimeEvents.emit('serverShutdown');
+
+        if (activeServer) {
+            if (typeof activeServer.closeIdleConnections === 'function') {
+                activeServer.closeIdleConnections();
+            }
+            await new Promise(resolve => {
+                activeServer.close(() => resolve());
+            });
+            activeServer = null;
+        }
+
+        if (redisBus && typeof redisBus.close === 'function') {
+            redisBus.close();
+        }
+
+        if (db && typeof db.end === 'function') {
+            await db.end().catch(err => {
+                logger.warn('Error cerrando pool de base de datos', { error: err.message });
+            });
+        }
+
+        logger.info('Apagado controlado completado');
+    } finally {
+        clearTimeout(forceTimer);
+        if (!exitProcess) {
+            shuttingDown = false;
+        }
+    }
+
+    if (exitProcess) {
+        setTimeout(() => process.exit(0), 50).unref?.();
     }
 }
 
@@ -57,6 +126,7 @@ async function startServer() {
 // silencioso, sin log y sin salida visible). console.error queda como
 // respaldo síncrono para estos casos fatales de arranque.
 function fatalExit(message, meta) {
+    // eslint-disable-next-line no-console
     console.error(message, meta);
     logger.error(message, meta);
     setTimeout(() => process.exit(1), 100);
@@ -71,13 +141,11 @@ process.on('unhandledRejection', reason => {
 });
 
 process.on('SIGTERM', () => {
-    logger.info('Recibida señal SIGTERM. Cerrando servidor...');
-    process.exit(0);
+    gracefulShutdown('SIGTERM');
 });
 
 process.on('SIGINT', () => {
-    logger.info('Recibida señal SIGINT. Cerrando servidor...');
-    process.exit(0);
+    gracefulShutdown('SIGINT');
 });
 
 // Arrancar en entorno común o exportar app para tests
@@ -85,4 +153,11 @@ if (require.main === module && process.env.NODE_ENV !== 'test') {
     startServer();
 }
 
-module.exports = { app, startServer };
+module.exports = {
+    app,
+    startServer,
+    gracefulShutdown,
+    _setActiveServer: s => {
+        activeServer = s;
+    }
+};
