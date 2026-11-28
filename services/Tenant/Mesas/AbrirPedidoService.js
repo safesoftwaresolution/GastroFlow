@@ -14,7 +14,9 @@ class AbrirPedidoService {
         try {
             await connection.beginTransaction();
 
-            const [mesas] = await connection.query('SELECT id FROM mesas WHERE id = ? AND tenant_id = ?', [
+            // Bloquea la fila de la mesa (FOR UPDATE) antes de buscar si ya tiene pedido abierto:
+            // serializa dos meseros (o un mesero y un cliente QR) que intenten abrir la misma mesa a la vez.
+            const [mesas] = await connection.query('SELECT id FROM mesas WHERE id = ? AND tenant_id = ? FOR UPDATE', [
                 mesa_id,
                 tenantId
             ]);
@@ -23,7 +25,7 @@ class AbrirPedidoService {
             }
 
             const [existentes] = await connection.query(
-                `SELECT * FROM pedidos WHERE mesa_id = ? AND tenant_id = ? AND estado NOT IN ('cerrado','cancelado') LIMIT 1`,
+                `SELECT * FROM pedidos WHERE mesa_id = ? AND tenant_id = ? AND estado NOT IN ('cerrado','cancelado') LIMIT 1 FOR UPDATE`,
                 [mesa_id, tenantId]
             );
 

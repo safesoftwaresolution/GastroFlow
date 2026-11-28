@@ -41,6 +41,7 @@ Thumbs.db
 .idea/
 .vscode/
 .agents/
+.atl/
 
 # WhatsApp session data
 .wwebjs_auth/

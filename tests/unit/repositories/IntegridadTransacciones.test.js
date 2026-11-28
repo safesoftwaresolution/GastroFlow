@@ -2,6 +2,7 @@ jest.mock('../../../config/database', () => ({ getConnection: jest.fn(), query: 
 
 const db = require('../../../config/database');
 const CajaRepository = require('../../../repositories/Tenant/CajaRepository');
+const CajaService = require('../../../services/Tenant/CajaService');
 const POSRepository = require('../../../repositories/Tenant/POSRepository');
 
 function crearConn() {
@@ -13,6 +14,95 @@ function crearConn() {
         query: jest.fn()
     };
 }
+
+describe('CajaRepository.abrirSesion es atómico y evita doble turno abierto', () => {
+    let conn;
+    beforeEach(() => {
+        jest.clearAllMocks();
+        conn = crearConn();
+        db.getConnection.mockResolvedValue(conn);
+    });
+
+    test('si ya hay un turno abierto dentro de la transacción: lanza 409, hace rollback y no inserta otro', async () => {
+        conn.query
+            .mockResolvedValueOnce([[{ id: 1 }]]) // SELECT id FROM tenants WHERE id = ? FOR UPDATE
+            .mockResolvedValueOnce([[{ id: 77 }]]); // SELECT id FROM caja_sesiones ... estado = 'abierta'
+
+        await expect(
+            CajaService.abrirCaja(1, 5, { monto_inicial_efectivo: 50000, monto_inicial_transferencia: 0, notas: '' })
+        ).rejects.toMatchObject({
+            message: 'Ya existe un turno abierto',
+            status: 409
+        });
+
+        expect(conn.rollback).toHaveBeenCalledTimes(1);
+        expect(conn.commit).not.toHaveBeenCalled();
+        expect(conn.release).toHaveBeenCalledTimes(1);
+        expect(conn.query.mock.calls.some(([sql]) => /INSERT INTO caja_sesiones/.test(sql))).toBe(false);
+    });
+
+    test('carrera concurrente (doble clic en Abrir caja): serializa por fila del tenant y solo abre UNA sesión', async () => {
+        let sesionesAbiertas = 0;
+        let tenantRowLock = Promise.resolve();
+
+        const crearConexionConcurrente = () => {
+            let liberarLock = null;
+            return {
+                beginTransaction: jest.fn(async () => {}),
+                query: jest.fn(async sql => {
+                    await new Promise(r => setImmediate(r));
+                    if (/FROM tenants WHERE id = \? FOR UPDATE/.test(sql)) {
+                        const previo = tenantRowLock;
+                        tenantRowLock = new Promise(resolve => {
+                            liberarLock = resolve;
+                        });
+                        await previo;
+                        return [[{ id: 1 }]];
+                    }
+                    if (/FROM caja_sesiones WHERE tenant_id = \? AND estado = 'abierta'/.test(sql)) {
+                        return [sesionesAbiertas > 0 ? [{ id: 1 }] : []];
+                    }
+                    if (/INSERT INTO caja_sesiones/.test(sql)) {
+                        sesionesAbiertas += 1;
+                        return [{ insertId: sesionesAbiertas }];
+                    }
+                    return [[]];
+                }),
+                commit: jest.fn(async () => {
+                    if (liberarLock) {
+                        const release = liberarLock;
+                        liberarLock = null;
+                        release();
+                    }
+                }),
+                rollback: jest.fn(async () => {
+                    if (liberarLock) {
+                        const release = liberarLock;
+                        liberarLock = null;
+                        release();
+                    }
+                }),
+                release: jest.fn()
+            };
+        };
+
+        db.getConnection.mockImplementation(async () => crearConexionConcurrente());
+
+        const resultados = await Promise.allSettled([
+            CajaService.abrirCaja(1, 5, { monto_inicial_efectivo: 100000 }),
+            CajaService.abrirCaja(1, 5, { monto_inicial_efectivo: 100000 })
+        ]);
+
+        const exitosos = resultados.filter(r => r.status === 'fulfilled');
+        const rechazados = resultados.filter(r => r.status === 'rejected');
+
+        expect(exitosos).toHaveLength(1);
+        expect(exitosos[0].value).toBe(1);
+        expect(rechazados).toHaveLength(1);
+        expect(rechazados[0].reason).toMatchObject({ message: 'Ya existe un turno abierto', status: 409 });
+        expect(sesionesAbiertas).toBe(1);
+    });
+});
 
 describe('CajaRepository.cerrarSesion es atómico y no cierra dos veces', () => {
     let conn;

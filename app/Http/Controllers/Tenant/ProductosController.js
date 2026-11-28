@@ -2,6 +2,7 @@ const ProductService = require('../../../../services/Tenant/ProductService');
 const CategoryService = require('../../../../services/Admin/CategoryService');
 const RecetaService = require('../../../../services/Tenant/RecetaService');
 const { asistenteConfigurado } = require('../../../../services/Tenant/Asistente/llm');
+const { responderError } = require('../../../../utils/errors');
 let ExcelJS;
 
 class ProductosController {
@@ -122,11 +123,10 @@ class ProductosController {
             await ProductService.updatePrecio(id, tenantId, precio_unidad, req.user?.id);
             res.json({ message: 'Precio actualizado' });
         } catch (error) {
-            console.error('Error al actualizar precio:', error);
             if (error.message === 'Producto no encontrado') {
                 return res.status(404).json({ error: error.message });
             }
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al actualizar precio');
         }
     }
 
@@ -163,11 +163,10 @@ class ProductosController {
             const result = await ProductService.delete(parseInt(req.params.id), tenantId, req.user?.id);
             res.json(result);
         } catch (error) {
-            console.error('Error al eliminar producto:', error);
             if (error.message === 'Producto no encontrado') {
                 return res.status(404).json({ error: error.message });
             }
-            res.status(500).json({ error: error.message || 'Error al eliminar producto' });
+            responderError(res, error, 'Error al eliminar producto');
         }
     }
 
@@ -311,8 +310,7 @@ class ProductosController {
             const result = await ProductService.importFromExcel(tenantId, rows);
             res.json(result);
         } catch (error) {
-            console.error('Error al importar:', error);
-            res.status(500).json({ error: error.message || 'Error al importar productos' });
+            responderError(res, error, 'Error al importar productos');
         }
     }
 

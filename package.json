@@ -4,18 +4,6 @@
   "description": "Sistema de Facturación para GastroFlow",
   "main": "electron/main.js",
   "bin": "server.js",
-  "pkg": {
-    "assets": [
-      "views/**/*",
-      "public/**/*",
-      "assets/**/*",
-      "node_modules/ejs/**/*"
-    ],
-    "targets": [
-      "node18-win-x64"
-    ],
-    "outputPath": "dist"
-  },
   "engines": {
     "node": ">=20.19.0"
   },
@@ -26,7 +14,6 @@
     "lint": "eslint . --ext .js",
     "lint:fix": "eslint . --ext .js --fix",
     "format": "prettier --write \"**/*.js\"",
-    "package": "pkg . --public --target node18-win-x64",
     "migrate": "node scripts/run-migrations.js",
     "seed:docs": "node scripts/seed-doc-types.js",
     "create-admin": "node scripts/create-admin.js",
@@ -99,7 +86,6 @@
       "!.dockerignore",
       "!docker-compose.yml",
       "!Dockerfile",
-      "!requerimientos.txt",
       "!skills-lock.json",
       "!node_modules/{@playwright,@eslint,@types,artillery,autocannon,electron,electron-builder,eslint,globals,husky,jest,lint-staged,nodemon,prettier,supertest}{,/**/*}"
     ],

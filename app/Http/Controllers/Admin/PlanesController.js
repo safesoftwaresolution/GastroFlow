@@ -7,6 +7,7 @@ const { syncPlanPermissionsToTenantUsers } = require('../../../../services/Admin
 const { PLAN_MODULES, MODULE_LABELS } = require('../../../../utils/planPermissions');
 const JobQueueRepository = require('../../../../repositories/Shared/JobQueueRepository');
 const SuscripcionService = require('../../../../services/Admin/SuscripcionService');
+const { responderError } = require('../../../../utils/errors');
 
 class PlanesController {
     // GET /admin/planes
@@ -104,7 +105,7 @@ class PlanesController {
             const addons = await AddonService.getAll();
             res.json(addons);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al listar los add-ons');
         }
     }
 
@@ -125,7 +126,7 @@ class PlanesController {
             const addons = await AddonService.getByTenant(Number(req.params.tenantId));
             res.json(addons);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al obtener los add-ons del restaurante');
         }
     }
 

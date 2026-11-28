@@ -1,6 +1,5 @@
 const FacturarPedidoService = require('../../../services/Tenant/Mesas/FacturarPedidoService');
 const db = require('../../../config/database');
-const FacturaRepository = require('../../../repositories/Tenant/FacturaRepository');
 const RealtimeEvents = require('../../../services/Shared/RealtimeEvents');
 
 jest.mock('../../../services/Tenant/TenantOwnership', () => ({
@@ -514,6 +513,25 @@ describe('FacturarPedidoService', () => {
             expect(orden).toEqual(['finanzas', 'inventario', 'commit']);
         });
 
+        it('el ingreso queda a nombre de quien cobra la mesa, no del dueño del turno de caja', async () => {
+            prepararMesa();
+
+            await FacturarPedidoService.execute({
+                tenantId: 1,
+                pedidoId: 10,
+                cliente_id: 1,
+                forma_pago: 'efectivo',
+                descuentosMap: {},
+                propinaBody: 0,
+                usuarioId: 42
+            });
+
+            expect(FinanzasService.registrarIngresoVenta).toHaveBeenCalledWith(
+                1,
+                expect.objectContaining({ factura_id: 100, usuario_id: 42 })
+            );
+        });
+
         it('si falla el ingreso en finanzas se revierte la venta: rollback, sin commit y sin evento billed', async () => {
             prepararMesa();
             FinanzasService.registrarIngresoVenta.mockRejectedValueOnce(new Error('finanzas caída'));
@@ -587,6 +605,17 @@ describe('FacturarPedidoService', () => {
             expect(por('descuento_valor')).toBe(2000);
             expect(por('cantidad')).toBe(2);
             expect(por('unidad_medida')).toBe('UND');
+
+            // También acumula el descuento total en la cabecera de facturas (igual que el POS)
+            const insertCabecera = mockConn.query.mock.calls.find(
+                ([sql]) => typeof sql === 'string' && /INSERT INTO facturas \(/.test(sql)
+            );
+            const colsCabecera = insertCabecera[0]
+                .match(/\(([^)]+)\) VALUES/)[1]
+                .split(',')
+                .map(c => c.trim());
+            const valsCabecera = insertCabecera[1];
+            expect(valsCabecera[colsCabecera.indexOf('descuento')]).toBe(2000);
         });
     });
 

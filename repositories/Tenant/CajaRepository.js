@@ -31,23 +31,48 @@ class CajaRepository {
     }
 
     /**
-     * Abre un nuevo turno/sesión de caja
+     * Abre un nuevo turno/sesión de caja de forma atómica.
+     * Bloquea primero la fila del tenant (`SELECT id FROM tenants WHERE id = ? FOR UPDATE`) dentro de la
+     * transacción para serializar aperturas simultáneas (doble clic o dos dispositivos) sin gap-lock deadlock,
+     * y verifica que no exista ya una sesión `abierta` antes de insertar.
      */
     static async abrirSesion(tenantId, usuarioId, montoEfectivo, montoTransferencia, notas) {
         const montoInicial = (parseFloat(montoEfectivo) || 0) + (parseFloat(montoTransferencia) || 0);
-        const sql = `
-            INSERT INTO caja_sesiones (tenant_id, usuario_id, monto_inicial_efectivo, monto_inicial_transferencia, monto_inicial, notas, estado, fecha_apertura)
-            VALUES (?, ?, ?, ?, ?, ?, 'abierta', CURRENT_TIMESTAMP)
-        `;
-        const [result] = await db.query(sql, [
-            tenantId,
-            usuarioId,
-            montoEfectivo,
-            montoTransferencia,
-            montoInicial,
-            notas
-        ]);
-        return result.insertId;
+        const conn = await db.getConnection();
+        try {
+            await conn.beginTransaction();
+
+            await conn.query('SELECT id FROM tenants WHERE id = ? FOR UPDATE', [tenantId]);
+
+            const [abiertas] = await conn.query(
+                `SELECT id FROM caja_sesiones WHERE tenant_id = ? AND estado = 'abierta' LIMIT 1`,
+                [tenantId]
+            );
+            if (abiertas.length > 0) {
+                throw Object.assign(new Error('Ya existe un turno abierto'), { status: 409 });
+            }
+
+            const sql = `
+                INSERT INTO caja_sesiones (tenant_id, usuario_id, monto_inicial_efectivo, monto_inicial_transferencia, monto_inicial, notas, estado, fecha_apertura)
+                VALUES (?, ?, ?, ?, ?, ?, 'abierta', CURRENT_TIMESTAMP)
+            `;
+            const [result] = await conn.query(sql, [
+                tenantId,
+                usuarioId,
+                montoEfectivo,
+                montoTransferencia,
+                montoInicial,
+                notas
+            ]);
+
+            await conn.commit();
+            return result.insertId;
+        } catch (error) {
+            await conn.rollback();
+            throw error;
+        } finally {
+            conn.release();
+        }
     }
 
     /**

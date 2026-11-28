@@ -97,8 +97,16 @@ class NotificationController {
             RealtimeEvents.removeListener('mesaSolicitud', onMesaSolicitud);
             RealtimeEvents.removeListener('mesasChanged', onMesasChanged);
             RealtimeEvents.removeListener('ventaRegistrada', onVentaRegistrada);
+            RealtimeEvents.removeListener('serverShutdown', onServerShutdown);
             clearInterval(keepAlive);
         };
+        const onServerShutdown = () => {
+            cleanup();
+            if (typeof res.end === 'function') {
+                res.end();
+            }
+        };
+        RealtimeEvents.on('serverShutdown', onServerShutdown);
         req.on('close', cleanup);
         res.on('close', cleanup);
 

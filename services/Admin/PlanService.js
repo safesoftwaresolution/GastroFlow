@@ -10,14 +10,8 @@ const PLANES_CACHE_KEY = 'planes:activos';
 class PlanService {
     /** Listar todos los planes activos */
     static async getAll() {
-        // Se consulta en CADA petición autenticada (app.js, navbar): sin caché eran ~1 query/request.
-        const cached = CacheService.get(PLANES_CACHE_KEY);
-        if (cached) {
-            return cached;
-        }
-        const planes = await PlanRepository.findAll();
-        CacheService.set(PLANES_CACHE_KEY, planes, 60);
-        return planes;
+        // Se consulta en las vistas autenticadas (app.js, navbar): remember evita stampede en caché fría.
+        return CacheService.remember(PLANES_CACHE_KEY, 60, () => PlanRepository.findAll());
     }
 
     /** Obtener plan por ID */

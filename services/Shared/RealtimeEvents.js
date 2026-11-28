@@ -20,29 +20,58 @@
  * Consumidores: app/Http/Controllers/Tenant/NotificationController.js (SSE).
  */
 const EventEmitter = require('events');
+const redisBus = require('./RedisBus');
+
+const REALTIME_TOPIC = 'realtime:event';
+const EVENTOS_SINCRONIZADOS = new Set(['orderCreated', 'mesaSolicitud', 'mesasChanged', 'ventaRegistrada']);
 
 const events = new EventEmitter();
+const originalEmit = events.emit.bind(events);
+
 // Cada pantalla conectada (cocina, mesas, POS, dashboard) de cualquier tenant
 // engancha un listener aquí; con varios tenants y pantallas se pasa fácil el
 // límite por defecto de Node (10) sin que sea una fuga real.
 events.setMaxListeners(100);
 
 /**
- * Emite sin lanzar nunca: si notificar falla, la acción que ya se guardó (un
- * pedido, una factura...) no debe fallar por eso. Usar siempre estos helpers
- * en vez de events.emit(...) directo con un try/catch en cada service.
+ * Emite en esta instancia y, si el evento no viene ya de Redis (`localOnly: false`),
+ * lo difunde por Redis Pub/Sub para que las pantallas SSE conectadas a otras
+ * réplicas también reciban la notificación en tiempo real.
  */
-function emitirSeguro(evento, datos) {
+function emitirSeguro(evento, datos, { localOnly = false } = {}) {
     try {
-        events.emit(evento, datos);
+        originalEmit(evento, datos);
     } catch (err) {
         // eslint-disable-next-line no-console
         console.error(`Error al emitir ${evento}:`, err);
     }
+    if (!localOnly && EVENTOS_SINCRONIZADOS.has(evento)) {
+        redisBus.publish(REALTIME_TOPIC, { evento, datos });
+    }
 }
+
+// Intercepta también llamadas directas a `RealtimeEvents.emit('mesaSolicitud', ...)`
+// para que se propaguen entre réplicas sin obligar a cambiar los servicios existentes.
+events.emit = function (evento, datos, ...rest) {
+    if (EVENTOS_SINCRONIZADOS.has(evento)) {
+        const result = originalEmit(evento, datos, ...rest);
+        redisBus.publish(REALTIME_TOPIC, { evento, datos });
+        return result;
+    }
+    return originalEmit(evento, datos, ...rest);
+};
+
+redisBus.subscribeTopic(REALTIME_TOPIC, payload => {
+    if (payload && typeof payload.evento === 'string') {
+        emitirSeguro(payload.evento, payload.datos, { localOnly: true });
+    }
+});
 
 /** Cambio en un pedido: { tenantId, pedidoId, mesaId, action?, origen? } (evento 'orderCreated'). */
 events.emitPedido = datos => emitirSeguro('orderCreated', datos);
+
+/** Solicitud desde menú QR (llamar mesero / pedir cuenta). */
+events.emitMesaSolicitud = datos => emitirSeguro('mesaSolicitud', datos);
 
 /** Las pantallas de Mesas del tenant deben refrescar la grilla. */
 events.emitMesasChanged = tenantId => emitirSeguro('mesasChanged', { tenantId });

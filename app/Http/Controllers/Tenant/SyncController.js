@@ -1,4 +1,5 @@
 const SyncService = require('../../../../services/Tenant/SyncService');
+const { responderError } = require('../../../../utils/errors');
 
 class SyncController {
     // GET /sync/pull?since=<ISO timestamp opcional>
@@ -12,7 +13,7 @@ class SyncController {
             const data = await SyncService.pull(tenantId, since);
             res.json(data);
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al sincronizar datos (pull)');
         }
     }
 
@@ -27,7 +28,7 @@ class SyncController {
             const results = await SyncService.push(tenantId, operations);
             res.json({ results });
         } catch (error) {
-            res.status(500).json({ error: error.message });
+            responderError(res, error, 'Error al sincronizar operaciones (push)');
         }
     }
 }

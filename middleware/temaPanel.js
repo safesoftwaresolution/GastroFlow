@@ -7,6 +7,7 @@
  * gastaría recursos en equipos modestos: el POS y la cocina (KDS). Nunca rompe la página.
  */
 const TemaTemporadaService = require('../services/Tenant/TemaTemporadaService');
+const { esPeticionApi } = require('../utils/esPeticionApi');
 
 const RUTAS_OPERATIVAS = ['/pos', '/cocina'];
 
@@ -15,10 +16,11 @@ const esOperativa = ruta => RUTAS_OPERATIVAS.some(p => ruta === p || ruta.starts
 module.exports = async function temaPanel(req, res, next) {
     try {
         const ruta = String(req.originalUrl || '').split('?')[0];
-        if (req.method === 'GET' && req.tenant && req.tenant.id && !ruta.startsWith('/api/') && !esOperativa(ruta)) {
+        if (req.method === 'GET' && !esPeticionApi(req) && req.tenant && req.tenant.id && !esOperativa(ruta)) {
             res.locals.temaPanel = await TemaTemporadaService.getActivoPanel(req.tenant.id);
         }
     } catch (error) {
+        // eslint-disable-next-line no-console
         console.error('Error cargando el tema del panel:', error.message);
     }
     next();

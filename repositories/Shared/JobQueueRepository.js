@@ -49,8 +49,25 @@ class JobQueueRepository {
         return rows.map(JobQueueRepository._parsePayload);
     }
 
+    /**
+     * Reclama atómicamente un job pendiente para procesarlo.
+     * Solo un worker logra pasar la fila de 'pendiente' a 'procesando' (affectedRows === 1).
+     * @param {number} id
+     * @returns {Promise<boolean>} true si este worker ganó la reserva del job
+     */
     static async marcarProcesando(id) {
-        await db.query(`UPDATE job_queue SET estado = 'procesando' WHERE id = ?`, [id]);
+        if (!id) {
+            return false;
+        }
+        const [result] = await db.query(
+            `UPDATE job_queue
+             SET estado = 'procesando'
+             WHERE id = ?
+               AND estado = 'pendiente'
+               AND (proximo_intento IS NULL OR proximo_intento <= NOW())`,
+            [id]
+        );
+        return result?.affectedRows === 1;
     }
 
     /**

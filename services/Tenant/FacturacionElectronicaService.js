@@ -16,7 +16,7 @@ const logger = require('../../utils/logger');
 
 const DOCUMENTO_CONSUMIDOR_FINAL = '222222222222';
 
-const TRIBUTO_A_CODIGO_FACTUS = {
+const _TRIBUTO_A_CODIGO_FACTUS = {
     iva_19: '01',
     iva_5: '01',
     impoconsumo_8: '04',
@@ -82,7 +82,15 @@ class FacturacionElectronicaService {
      * @param {Object} colaRow - Fila de facturas_electronicas (estado='pendiente')
      */
     static async emitir(colaRow) {
-        const { id, factura_id: facturaId, tenant_id: tenantId, intentos } = colaRow;
+        const { id, factura_id: facturaId, tenant_id: tenantId, intentos } = colaRow || {};
+
+        if (!id || !facturaId || !tenantId) {
+            return false;
+        }
+        const reservada = await FacturaElectronicaRepository.reclamarParaEmision(id);
+        if (!reservada) {
+            return false;
+        }
 
         try {
             const feConfig = await FacturacionElectronicaConfigService.getForAdmin(tenantId);

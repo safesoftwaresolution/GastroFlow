@@ -7,6 +7,7 @@
 const FacturaRepository = require('../../repositories/Tenant/FacturaRepository');
 const { esIdInsumoVirtual, insumoIdDeVirtual } = require('../../utils/insumoVirtual');
 const { validarLineas, exigirMonto } = require('../../utils/validacionLineas');
+const { exigirCuadre } = require('../../utils/cuadreVenta');
 const InventarioService = require('./InventarioService');
 const ModificadorService = require('./ModificadorService');
 const ComboArmableService = require('./ComboArmableService');
@@ -162,6 +163,10 @@ class FacturaService {
 
         // Sin permiso de descuento, solo vale catálogo - promoción vigente (calculada aquí, no por el cliente).
         await PrecioCatalogoService.exigirSinDescuentoNoAutorizado(tenantId, productos, total, puedeAplicarDescuento);
+
+        // Con o sin permiso: líneas y total deben cuadrar entre sí, ya con toppings y combos resueltos. Va después
+        // del control anterior para que un descuento no autorizado siga respondiendo 403.
+        exigirCuadre(productos, total);
 
         // Chequeo de stock en paralelo (cada producto es independiente) en vez de
         // secuencial: para una venta de N productos evita N round-trips en serie.

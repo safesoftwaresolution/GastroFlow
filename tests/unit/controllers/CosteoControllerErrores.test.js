@@ -43,4 +43,49 @@ describe('CosteoController: manejo de errores', () => {
         expect(res.status).toHaveBeenCalledWith(409);
         expect(res.json).toHaveBeenCalledWith({ error: 'Insumo en uso', codigo: 'INSUMO_EN_USO' });
     });
+
+    it('expone los 28 métodos del controlador de costeo a través de la fachada', () => {
+        const metodosEsperados = [
+            'index',
+            'getCosteoProducto',
+            'getCosteoReceta',
+            'getAlertas',
+            'getConfig',
+            'saveConfig',
+            'getResumenFinanciero',
+            'listInsumos',
+            'storeInsumo',
+            'downloadPlantillaInsumos',
+            'importInsumos',
+            'showInsumo',
+            'updateInsumo',
+            'destroyInsumo',
+            'listRecetas',
+            'showReceta',
+            'storeReceta',
+            'updateReceta',
+            'destroyReceta',
+            'listCostosFijos',
+            'storeCostoFijo',
+            'updateCostoFijo',
+            'destroyCostoFijo',
+            'listTemas',
+            'showTema',
+            'storeTema',
+            'updateTema',
+            'destroyTema',
+            'listParametrosTema',
+            'setParametrosTema',
+            'listParametros',
+            'showParametro',
+            'storeParametro',
+            'updateParametro',
+            'destroyParametro',
+            'listParametrosProducto',
+            'setParametrosProducto'
+        ];
+        for (const metodo of metodosEsperados) {
+            expect(typeof CosteoController[metodo]).toBe('function');
+        }
+    });
 });

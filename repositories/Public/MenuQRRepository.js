@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const db = require('../../config/database');
+const { sesionQRVencida } = require('../../utils/sesionQR');
 
 class MenuQRRepository {
     static async getTenantBasicsBySlug(slug) {
@@ -47,7 +48,7 @@ class MenuQRRepository {
 
     static async getMesaByQRToken(qrToken, tenantId) {
         const [rows] = await db.query(
-            `SELECT id, numero, descripcion, estado, qr_session_id 
+            `SELECT id, numero, descripcion, estado, qr_session_id, last_qr_activity
              FROM mesas 
              WHERE qr_token = ? AND tenant_id = ? AND tipo = "fisica"`,
             [qrToken, tenantId]
@@ -59,13 +60,21 @@ class MenuQRRepository {
         
         // Primer escaneo (mesa sin sesión, libre u ocupada por el mesero): se abre la sesión QR. El pedido
         // público exige esta sesión, y el id no debe ser adivinable (antes era Date.now()).
-        if (!mesa.qr_session_id) {
+        // Una sesión vencida también se renueva: reutilizarla haría que escanear de nuevo no sirviera.
+        if (!mesa.qr_session_id || sesionQRVencida(mesa.last_qr_activity)) {
             const newSessionId = crypto.randomUUID();
-            await db.query(
-                'UPDATE mesas SET qr_session_id = ?, last_qr_activity = NOW() WHERE id = ?',
-                [newSessionId, mesa.id]
+            // Solo se reemplaza la sesión que se leyó: si otro celular escaneó a la vez y renovó primero,
+            // pisarla lo dejaría sin poder pedir. `<=>` cubre también la mesa sin sesión (NULL).
+            const [result] = await db.query(
+                'UPDATE mesas SET qr_session_id = ?, last_qr_activity = NOW() WHERE id = ? AND qr_session_id <=> ?',
+                [newSessionId, mesa.id, mesa.qr_session_id]
             );
-            mesa.qr_session_id = newSessionId;
+            if (result.affectedRows === 1) {
+                mesa.qr_session_id = newSessionId;
+            } else {
+                const [actuales] = await db.query('SELECT qr_session_id FROM mesas WHERE id = ?', [mesa.id]);
+                mesa.qr_session_id = actuales[0]?.qr_session_id ?? null;
+            }
         }
         
         return mesa;

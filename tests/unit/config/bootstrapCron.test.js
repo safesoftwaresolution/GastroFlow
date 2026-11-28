@@ -15,6 +15,7 @@ const cron = require('node-cron');
 const ReporteMensualService = require('../../../services/Tenant/ReporteMensualService');
 const { esUltimoDiaDelMes } = require('../../../utils/dateHelpers');
 const { runBackgroundJobs } = require('../../../config/bootstrap');
+const redisBus = require('../../../services/Shared/RedisBus');
 
 async function cierreMensual() {
     cron.schedule.mockClear();
@@ -44,6 +45,19 @@ describe('cron de cierre mensual', () => {
         esUltimoDiaDelMes.mockReturnValue(true);
         await tarea();
         expect(ReporteMensualService.procesarCierreMensual).toHaveBeenCalledWith({ finDeMes: true });
+    });
+
+    it('con Redis configurado pero caído, el cierre se ejecuta igual (el cron no se repite después)', async () => {
+        const urlOriginal = redisBus.url;
+        redisBus.url = 'redis://caido:6379';
+        try {
+            const [, tarea] = await cierreMensual();
+            esUltimoDiaDelMes.mockReturnValue(true);
+            await tarea();
+            expect(ReporteMensualService.procesarCierreMensual).toHaveBeenCalledWith({ finDeMes: true });
+        } finally {
+            redisBus.url = urlOriginal;
+        }
     });
 
     it('un fallo del cierre no revienta el cron', async () => {

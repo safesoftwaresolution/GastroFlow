@@ -39,6 +39,7 @@ class CajaService {
                 proveedores: d.proveedoresPeriodo
             };
         } catch (error) {
+            // eslint-disable-next-line no-console
             console.error('No se pudo cargar el resumen de ganancias para Caja:', error);
             return null;
         }
@@ -79,11 +80,6 @@ class CajaService {
     }
 
     static async abrirCaja(tenantId, usuarioId, data) {
-        const abierta = await CajaRepository.getSesionAbierta(tenantId);
-        if (abierta) {
-            throw new Error('Ya existe un turno abierto');
-        }
-
         const efectivo = Number.parseFloat(data.monto_inicial_efectivo) || 0;
         const transferencia = Number.parseFloat(data.monto_inicial_transferencia) || 0;
         return await CajaRepository.abrirSesion(tenantId, usuarioId, efectivo, transferencia, data.notas);

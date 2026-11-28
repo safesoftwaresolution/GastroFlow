@@ -67,12 +67,18 @@ class JobWorkerService {
     }
 
     static async _procesarJob(job) {
+        if (!job?.id) {
+            return;
+        }
         const handler = HANDLERS[job.tipo];
         if (!handler) {
             await JobQueueRepository.registrarFallo(job.id, `Tipo de job desconocido: ${job.tipo}`, job.intentos);
             return;
         }
-        await JobQueueRepository.marcarProcesando(job.id);
+        const reservado = await JobQueueRepository.marcarProcesando(job.id);
+        if (!reservado) {
+            return;
+        }
         try {
             const resultadoPath = await handler(job);
             await JobQueueRepository.marcarCompletado(job.id, resultadoPath);
