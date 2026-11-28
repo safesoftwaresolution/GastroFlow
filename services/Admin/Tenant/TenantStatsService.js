@@ -314,6 +314,52 @@ class TenantStatsService {
         cacheService.set(cacheKey, stats, 300);
         return stats;
     }
+
+    /**
+     * Estadísticas en vivo del día para el panel superadmin (ventas hoy por tenant y totales globales).
+     */
+    static async getLiveStats() {
+        const hoy = hoyColombia();
+
+        const [ventasHoyRows] = await db.query(
+            `
+            SELECT t.nombre AS tenant_nombre,
+                   COALESCE(SUM(f.total), 0) AS total,
+                   COUNT(f.id) AS facturas
+            FROM tenants t
+            LEFT JOIN facturas f ON f.tenant_id = t.id
+                AND f.evento_aparte = 0
+                AND f.fecha >= ${SQL_COLOMBIA.desdeDia()}
+                AND f.fecha < ${SQL_COLOMBIA.hastaDia()}
+            WHERE t.activo = 1
+            GROUP BY t.id, t.nombre
+            ORDER BY total DESC
+        `,
+            [hoy, hoy]
+        );
+
+        const ventasHoyPorTenant = ventasHoyRows.map(r => ({
+            nombre: r.tenant_nombre,
+            total: Number.parseFloat(r.total || 0),
+            facturas: Number.parseInt(r.facturas || 0, 10)
+        }));
+
+        const ventasHoyTotalGlobal = ventasHoyPorTenant.reduce((sum, v) => sum + v.total, 0);
+
+        let factRow = cacheService.get('admin_live_totales_facturas');
+        if (!factRow) {
+            [[factRow]] = await db.query('SELECT COUNT(*) AS cnt, COALESCE(SUM(total),0) AS monto FROM facturas');
+            cacheService.set('admin_live_totales_facturas', factRow, 300);
+        }
+
+        return {
+            hoyColombia: hoy,
+            ventasHoyPorTenant,
+            ventasHoyTotalGlobal,
+            totalFacturas: Number.parseInt(factRow?.cnt || 0, 10),
+            totalVentasMonto: Number.parseFloat(factRow?.monto || 0)
+        };
+    }
 }
 
 module.exports = TenantStatsService;
